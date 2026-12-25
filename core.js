@@ -25,6 +25,7 @@
 
   /* RBJ biquad */
   function biquad(type, f0, Q, fs) {
+    f0 = Math.min(f0, 0.45 * fs); // keeps filters stable for 8 kHz phone audio
     const w = 2 * Math.PI * f0 / fs, c = Math.cos(w), al = Math.sin(w) / (2 * Q); let b0, b1, b2;
     if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; }
     else if (type === 'hp') { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
@@ -77,9 +78,18 @@
       for (let i = 0; i < y.length; i++) { const b = buf[p], o = -g * y[i] + b; buf[p] = y[i] + g * o; p = (p + 1) % D; z[i] = o; } y = z; }
     const out = new Float32Array(x.length); for (let i = 0; i < x.length; i++) out[i] = x[i] + 0.6 * y[i]; return out; }
 
+  /** AGC: RMS follower (attack 0.3 s, release tauS) with gain = target/level, limited to ±maxDb. strength 0–1 scales the correction. */
+  function applyAgc(x, fs, strength, tauS = 1.5, maxDb = 20) {
+    const y = new Float32Array(x.length), aA = Math.exp(-1 / (0.3 * fs)), aR = Math.exp(-1 / (tauS * fs)); let env = 0, ref = 0;
+    for (let i = 0; i < x.length; i++) ref = Math.max(ref, Math.abs(x[i])); const target = 0.1 * ref;
+    let lvl = target * target;
+    for (let i = 0; i < x.length; i++) { const p = x[i] * x[i], a = p > lvl ? aA : aR; lvl = a * lvl + (1 - a) * p;
+      const gDb = Math.max(-maxDb, Math.min(maxDb, 10 * Math.log10(target * target / (lvl + 1e-12)))) * strength; y[i] = x[i] * Math.pow(10, gDb / 20); }
+    return y;
+  }
   function synthesize(p) {
     const o = Object.assign({ rate: 6.5, n: 28, jitter: 0.05, decayDb: 0, drift: 0, task: 'amr', f0: 125, fs: 16000,
-      noise: 'white', snrDb: 30, t60: 0, transient: 'none', seed: 1 }, p);
+      noise: 'white', snrDb: 30, t60: 0, transient: 'none', agc: 0, clipDb: 0, seed: 1 }, p);
     const rng = mulberry32(o.seed), fs = o.fs, isi0 = 1 / o.rate;
     const onsets = []; let t = 0.5;
     for (let k = 0; k < o.n; k++) { onsets.push(t); const isi = isi0 * (1 + o.drift * k / Math.max(1, o.n - 1)) * (1 + o.jitter * gauss(rng)); t += Math.max(0.07, isi); }
@@ -115,7 +125,11 @@
       const cf = chain(c, fs, [['hp', 300, 0.7], ['lp', 3500, 0.7]]), cr = rms(cf) + 1e-9;
       for (let j = 0; j < cN && c0 + j < len; j++) x[c0 + j] += 2.0 * peakSp * Math.exp(-j / (0.06 * fs)) * Math.min(1, j / (0.004 * fs)) * cf[j] / cr * 0.5; }
     if (o.transient === 'click') { const c0 = Math.round((onsets[0] - 0.25) * fs); for (let j = 0; j < 40; j++) x[c0 + j] += 4 * peakSp * Math.exp(-j / 6) * (j % 2 ? -1 : 1); }
+    // phone-style automatic gain control: slow loudness follower that pulls the level toward a target
+    if (o.agc > 0) x = applyAgc(x, fs, o.agc);
     let mx = 0; for (let i = 0; i < len; i++) mx = Math.max(mx, Math.abs(x[i])); if (mx > 0) for (let i = 0; i < len; i++) x[i] /= mx * 1.05;
+    // hard clipping: drive the peaks clipDb above full scale, then cut at ±1
+    if (o.clipDb > 0) { const g = Math.pow(10, o.clipDb / 20) * 1.05; for (let i = 0; i < len; i++) x[i] = Math.max(-1, Math.min(1, x[i] * g)); }
     const isis = onsets.slice(1).map((v, i) => v - onsets[i]);
     return { x, fs, truth: { onsets, places, n: o.n, rate: (o.n - 1) / (onsets[o.n - 1] - onsets[0]), cv: sd(isis) / mean(isis) * 100,
       decrementDb: o.decayDb, decrementPct: (1 - Math.pow(10, -o.decayDb / 20)) * 100, npvi: npvi(isis) }, params: o };
@@ -201,9 +215,27 @@
       if (o.task === 'smr' && N >= 9) { const cen = P.map(p => burstCentroid(x, fs, p.onset)).filter(Number.isFinite);
         r.centroids = cen; r.tripletIndex = cen.length >= 9 ? corrLag(cen, 3) - (corrLag(cen, 1) + corrLag(cen, 2)) / 2 : NaN; }
     }
+    // recording checks: clipping flattens loud syllables; auto-gain lifts the background as the voice fades
+    r.clipPct = clipFraction(x) * 100;
+    if (N >= 6) { const vl = [], vt = []; for (let k = 0; k < N - 1; k++) { const a = Math.round((P[k].t - d.te[0]) / (d.te[1] - d.te[0])), b = Math.round((P[k + 1].t - d.te[0]) / (d.te[1] - d.te[0]));
+        let m = Infinity; for (let i = a; i <= b && i < d.E.length; i++) m = Math.min(m, d.E[i]); if (Number.isFinite(m)) { vl.push(m); vt.push(k); } }
+      r.valleyRiseDb = vl.length >= 4 ? theilSen(vt, vl) * (N - 1) : 0;
+      // how far the trend stands out from the gap-to-gap scatter (busy background noise wanders on its own)
+      if (vl.length >= 4) { const sl = r.valleyRiseDb / (N - 1), mt = mean(vt), mv = median(vl.map((v, i) => v - sl * vt[i])), res = vl.map((v, i) => Math.abs(v - mv - sl * vt[i]));
+        const sxx = vt.reduce((a, t) => a + (t - mt) ** 2, 0), seRise = 1.4826 * median(res) / Math.sqrt(sxx) * (N - 1); r.valleyTrendZ = seRise > 0 ? r.valleyRiseDb / seRise : 0; } else r.valleyTrendZ = 0;
+      // The gaps between syllables hold background noise only if they sit near the quiet floor; otherwise they hold
+      // echo tails, which follow the voice. Stationary noise that changes level means the recorder's gain changed.
+      r.valleyAboveFloorDb = vl.length ? median(vl) - d.floor : NaN;
+      r.gapsAreNoise = r.valleyAboveFloorDb < 3;
+      r.agcSuspected = r.gapsAreNoise && Math.abs(r.valleyRiseDb) > 1.5 && Math.abs(r.valleyTrendZ) >= 3;
+      r.decrementNoiseRefDb = r.gapsAreNoise ? r.decrementDb + r.valleyRiseDb : NaN; // syllable fall measured against the background
+    }
     r.valid = N >= 6 && r.snr >= 12 && r.rate > 1 && r.rate < 12;
     r.quality = score(r); return r;
   }
+  /** Fraction of samples in flat runs (≥3 in a row) at the file's own peak level: the signature of a clipped recording. */
+  function clipFraction(x) { let mx = 0; for (let i = 0; i < x.length; i++) mx = Math.max(mx, Math.abs(x[i])); if (!mx) return 0;
+    const th = 0.995 * mx; let c = 0, run = 0; for (let i = 0; i <= x.length; i++) { if (i < x.length && Math.abs(x[i]) >= th) run++; else { if (run >= 3) c += run; run = 0; } } return c / x.length; }
   const RANK = { Good: 0, Fair: 1, Poor: 2 }, worse = (a, b) => RANK[b] > RANK[a] ? b : a;
   function score(r) {
     if (!r.valid) return { level: 'Poor', reasons: ['too few clear syllables, or the speech is too close to the background level'] };
@@ -212,6 +244,8 @@
     if (r.snr < 15) { reasons.push('speech only ' + r.snr.toFixed(0) + ' dB above the background: move closer to the mic or find a quieter room'); lvl = worse(lvl, 'Fair'); }
     if (r.cv > 40) { reasons.push('very irregular intervals: check that the dots land on every syllable'); lvl = worse(lvl, 'Fair'); }
     if (r.rateCI && r.rateCI[1] - r.rateCI[0] > 1.0) { reasons.push('wide interval on the rate'); lvl = worse(lvl, 'Fair'); }
+    if (r.clipPct > 0.05) { reasons.push('the recording is clipped (' + r.clipPct.toFixed(2) + '% of samples flat at full scale): loud syllables are flattened, so the loudness decrement is unreliable; lower the input level'); lvl = worse(lvl, 'Fair'); }
+    if (r.agcSuspected) { reasons.push('the background noise got ' + Math.abs(r.valleyRiseDb).toFixed(1) + ' dB ' + (r.valleyRiseDb > 0 ? 'louder' : 'quieter') + ' during the run, the sign of automatic gain control in the recorder; the loudness decrement cannot be trusted, so re-record with auto-gain off (rate and rhythm are unaffected)'); lvl = worse(lvl, 'Fair'); }
     if (r.rejected.isolated > 0) reasons.push(r.rejected.isolated + ' isolated sound(s) outside the repetition run were ignored');
     if (r.rejected.quiet > 0) reasons.push(r.rejected.quiet + ' much quieter sound(s) (background) were ignored');
     if (r.rejected.unvoiced > 0) reasons.push(r.rejected.unvoiced + ' unvoiced burst(s) (clicks, coughs, breaths) were ignored');
@@ -228,5 +262,5 @@
     return { tp, fp, fn, f1: prec + rec ? 2 * prec * rec / (prec + rec) : 0 };
   }
 
-  return { VERSION, SCENARIOS, mulberry32, mean, sd, median, quantile, theilSen, npvi, synthesize, detect, analyze, matchToTruth, frameEnergy };
+  return { VERSION, SCENARIOS, mulberry32, mean, sd, median, quantile, theilSen, npvi, synthesize, detect, analyze, matchToTruth, frameEnergy, applyAgc, clipFraction };
 });

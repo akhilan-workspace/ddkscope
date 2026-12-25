@@ -83,3 +83,21 @@ Numbers below are from `validation/RESULTS.md` (288 synthetic recordings, fixed 
   advises speakers to articulate each syllable; the proper fix is a detector trained on annotated
   real recordings.
 - (1), (3), (4) need real data. They are written into the README as the next step.
+
+## Round 3 critique (harsher)
+
+1. **The loudness decrement trusts the microphone.** Phones, voice-memo apps, WhatsApp and iOS Safari often apply automatic gain control (AGC). AGC is designed to undo loudness changes, which is exactly the measure that separates hypokinetic speech. The app asked the browser to switch AGC off but never checked whether it did, and nothing looked for AGC in uploaded files.
+2. **Clipping was invisible.** A speaker close to the mic or a high input gain flattens the loud early syllables, which shrinks the decrement.
+3. **8 kHz audio was untested.** Phone calls and many messaging apps record at 8 kHz. The /t/ burst filter was designed up to 7 kHz, which is above the 4 kHz limit of such audio, so the synthesiser's filters were unstable there and the pa-ta-ka check had never been run.
+4. **Decrement validation only ever used a clean, honest recording chain.**
+
+## Round 3 responses
+
+| # | Change | Evidence (validation/round3.js) |
+|---|---|---|
+| 1 | Synthesiser gained a phone-style AGC (0.3 s attack, 1.5 s release, ±20 dB). Detector measures the noise level in the gaps between syllables; if those gaps hold noise (within 3 dB of the quiet floor) and their level trends by >1.5 dB, standing out ≥3× from gap-to-gap scatter, the result says the decrement can't be trusted. The live recorder now reads back the browser's actual settings and warns if AGC or noise suppression stayed on. | AGC cut a true 8 dB decrement to 6.1 dB and invented 4.6 dB in steady speech; flagged 90–100% with steady noise, 50% with talkers nearby; 1 false alarm in 144 ordinary recordings |
+| 2 | Clipping detector: share of samples in flat runs at full scale; above 0.05% the result is marked Fair with a note, and the decrement is called untrustworthy. | Flagged 100% at 6 and 12 dB overdrive; 0 false alarms in 144; 12 dB overdrive cuts 8 dB to 5.1 dB |
+| 3 | Filters are clamped below Nyquist; the burst check already adapts to the sample rate. A note explains the narrower band at low sample rates. | 8 kHz: F1 1.000, rate error 0.08%, triplet index 1.47 (same as 44.1 kHz) |
+| 4 | Both phone problems are now part of the validation, with simulator checkboxes in the UI so anyone can see the effect. | `npm test` round-3 test; UI smoke test |
+
+Still open: the AGC check is blind in echoey rooms (the gaps hold echo, not noise) and weak with background talkers. A real fix needs recordings from actual phones with and without AGC.

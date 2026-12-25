@@ -67,7 +67,9 @@ md += `\n## Other checks\n\n- **Overall syllable F1:** v1 ${f(summary.f1.v1, 3)}
   `- **pa-ta-ka sequence index** (v2, experimental): median ${f(summary.triplet.smrMedian, 2)} on "pa-ta-ka"; above 0.5 in ${f(summary.triplet.smrAbove05 * 100, 0)}% of recordings.\n` +
   `- **Noise-only clips reported as invalid** (no fabricated rate): v1 ${f(summary.rejection.v1 * 100, 0)}%, v2 ${f(summary.rejection.v2 * 100, 0)}% of ${summary.rejection.n}.\n` +
   `\nThe synthesiser is a source-filter model, not recorded speech, so these numbers bound what the algorithm can do; they are not a clinical validation.\n`;
-fs.writeFileSync(path.join(__dirname, 'RESULTS.md'), md); console.log(md);
+// keep sections appended by espeak_check.js and round3.js
+{ const p = path.join(__dirname, 'RESULTS.md'), old = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '', i = old.indexOf('\n## Independent synthesiser check');
+  fs.writeFileSync(p, md + (i >= 0 ? old.slice(i) : '')); } console.log(md);
 if (CHECK) { const fails = [];
   if (summary.f1.v2 < 0.97) fails.push('overall F1 ' + summary.f1.v2);
   for (const c of byCond) if (c.v2rate > 2) fails.push(c.cond + ' rate error ' + c.v2rate);

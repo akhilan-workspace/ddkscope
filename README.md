@@ -79,7 +79,13 @@ noise-only clips are reported invalid; the pa-ta-ka index is above 0.5 in 100% o
 `node validation/espeak_check.js` (after `npm install`) uses eSpeak speech instead: exact syllable
 counts rose from 11/30 (v1) to 23/30 (v2). The remaining misses are fluent "pataka" said as one word,
 where eSpeak reduces the unstressed "ka" until it merges into its neighbour with no energy dip; v2
-finds 13–14 of 21 syllables there. That is a real limitation (see §6). Full tables:
+finds 13–14 of 21 syllables there. That is a real limitation (see §6).
+
+`node validation/round3.js` covers phone recordings. Automatic gain control shrinks a real 8 dB
+decrement to about 6 dB and invents a 4–5 dB one in steady speech; the app flags it in 90–100% of
+recordings with steady background noise (about half with talkers nearby), with 1 false alarm in 144
+ordinary recordings. Clipping is flagged every time. 8 kHz phone audio gives the same rate, rhythm
+and pa-ta-ka index as 44.1 kHz. Full tables:
 [validation/RESULTS.md](validation/RESULTS.md).
 
 ## 4. Running it
@@ -112,6 +118,10 @@ Tests: `npm test` (unit tests) and `npm run validate` (the 288-recording check, 
   is undercounted (eSpeak "pataka": 13–14 of 21). This matters because slurring is part of what DDK
   assesses. Asking speakers to articulate each syllable helps; a detector trained on annotated
   recordings would be the proper fix.
+- **Loudness needs an honest microphone.** Phone voice recorders, messaging apps and iOS Safari
+  often keep automatic gain control on. The app asks the browser to switch it off, says when the
+  browser refuses, and flags the pattern in the audio, but it misses about half the cases when other
+  people are talking nearby. Treat the decrement from such recordings as unknown.
 - **It detects syllable nuclei, not phonemes;** the sequence index is a rough check of the p-t-k
   pattern, not a test of articulation accuracy.
 - **Reference ranges** depend on age, language and dialect; the "rough adult guide ≈ 5–7/s" is not a

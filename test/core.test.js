@@ -28,3 +28,14 @@ test('pa-ta-ka sequence index is high for pa-ta-ka and absent for AMR', () => {
   const a = C.synthesize(Object.assign({}, C.SCENARIOS.normal, { seed: 14 }));
   assert.strictEqual(C.analyze(a.x, a.fs, { task: 'amr' }).tripletIndex, undefined);
 });
+
+test('round 3: auto-gain, clipping and 8 kHz', () => {
+  const agc = C.synthesize(Object.assign({}, C.SCENARIOS.normal, { agc: 1, seed: 501 }));
+  const ra = C.analyze(agc.x, agc.fs, { boot: 100 });
+  assert.ok(ra.agcSuspected && Math.abs(ra.decrementNoiseRefDb) < 2, 'agc ' + ra.decrementNoiseRefDb);
+  const cl = C.synthesize(Object.assign({}, C.SCENARIOS.hypo, { clipDb: 6, seed: 2 }));
+  assert.ok(C.analyze(cl.x, cl.fs, { boot: 100 }).clipPct > 0.05);
+  const lo = C.synthesize(Object.assign({}, C.SCENARIOS.smr, { fs: 8000, seed: 3 }));
+  const rl = C.analyze(lo.x, 8000, { task: 'smr', boot: 100 });
+  assert.ok(rl.valid && rl.tripletIndex > 0.5);
+});

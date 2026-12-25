@@ -125,6 +125,8 @@
           <label class="optc">SNR <input type="range" id="simSnr" min="5" max="40" value="20" style="width:80px"><span id="simSnrV" class="chip">20 dB</span></label>
           <label class="optc"><input type="checkbox" id="simRev"> echoey room</label>
           <label class="optc"><input type="checkbox" id="simCough"> cough after</label>
+          <label class="optc"><input type="checkbox" id="simAgc"> phone auto-gain</label>
+          <label class="optc"><input type="checkbox" id="simClip"> clipped (too loud)</label>
           <label class="optc"><input type="checkbox" id="demoSeed" checked> seeded</label>
         </div>
         <canvas id="live" width="900" height="64"></canvas>
@@ -225,6 +227,9 @@ let mediaRec=null,recChunks=[],recStream=null,recTimer=null;
 $('btnRec').onclick=async()=>{ if(State.recording){ stopRec(); return; }
   if(!navigator.mediaDevices?.getUserMedia){ toast('The microphone needs https:// or localhost (not file://). Try Upload or Simulate.'); return; }
   try{ recStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    // Some browsers (notably iOS Safari) ignore the request to switch auto-gain off; say so, because it distorts loudness
+    { const st=recStream.getAudioTracks()[0]?.getSettings?.()||{}; window.ddkMicAgc=st.autoGainControl===true||st.noiseSuppression===true;
+      if(window.ddkMicAgc) toast('This browser kept auto-gain or noise suppression on, so the loudness decrement may be unreliable. Rate and rhythm are unaffected.'); }
     recChunks=[]; let mime=''; ['audio/webm;codecs=opus','audio/webm','audio/ogg','audio/mp4'].forEach(m=>{ if(!mime&&window.MediaRecorder&&MediaRecorder.isTypeSupported(m))mime=m; });
     mediaRec=new MediaRecorder(recStream,mime?{mimeType:mime}:undefined); mediaRec.ondataavailable=e=>{ if(e.data.size)recChunks.push(e.data); };
     mediaRec.onstop=async()=>{ try{ const ab=await getAC().decodeAudioData(await new Blob(recChunks,{type:mime||'audio/webm'}).arrayBuffer()); setAudio(toMono(ab),ab.sampleRate,'mic'); analyzeNow(); }
@@ -241,13 +246,16 @@ $('prom').onchange=()=>{ if(State.audio) analyzeNow(); };
 document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>simulate(b.dataset.demo));
 function simulate(key){ const sc=C.SCENARIOS[key];
   const seed=$('demoSeed').checked?(0x71+key.length*9+Math.round(sc.rate*100)):(Math.random()*1e9)|0;
-  const s=C.synthesize(Object.assign({},sc,{noise:$('simNoise').value,snrDb:+$('simSnr').value,t60:$('simRev').checked?0.5:0,transient:$('simCough').checked?'cough':'none',seed}));
+  const s=C.synthesize(Object.assign({},sc,{noise:$('simNoise').value,snrDb:+$('simSnr').value,t60:$('simRev').checked?0.5:0,transient:$('simCough').checked?'cough':'none',agc:$('simAgc').checked?1:0,clipDb:$('simClip').checked?8:0,seed}));
   $('taskMode').value=sc.task; setAudio(s.x,s.fs,'sim:'+sc.label,s.truth); analyzeNow(); }
 
 /* ---------- analysis + render ---------- */
 $('btnAnalyze').onclick=analyzeNow;
 function analyzeNow(){ if(!State.audio){ toast('Nothing to analyze.'); return; }
-  State.results=C.analyze(State.audio.data,State.audio.fs,{task:$('taskMode').value,promDb:+$('prom').value}); renderResult(State.results); }
+  State.results=C.analyze(State.audio.data,State.audio.fs,{task:$('taskMode').value,promDb:+$('prom').value});
+  if(State.sourceLabel==='mic'&&window.ddkMicAgc&&!State.results.agcSuspected) State.results.quality.reasons.push('the browser kept auto-gain or noise suppression on, so treat the loudness decrement with caution');
+  if(State.audio.fs<16000) State.results.quality.reasons.push('low sample rate ('+State.audio.fs+' Hz, phone quality): rate and rhythm are fine; the pa-ta-ka check uses only 1–'+Math.round(State.audio.fs*0.45/1000)+' kHz');
+  renderResult(State.results); }
 $('taskMode').onchange=()=>{ if(State.audio) analyzeNow(); };
 function rateClass(r){ if(!r.valid) return {cls:'v-none',txt:'indeterminate'};
   return r.rate<4?{cls:'v-warn',txt:'below the rough adult guide'}:{cls:'v-good',txt:'in or above the rough adult guide'}; }
@@ -272,7 +280,7 @@ function renderResult(r){ $('emptyResult').classList.add('hidden'); $('resultBod
   const drv=r.driftPct>10?'slowing down':r.driftPct<-10?'speeding up':'a steady tempo';
   el.innerHTML=`Rate <b>${r.rate.toFixed(2)} syllables/s</b> (95% CI ${r.rateCI[0].toFixed(2)}–${r.rateCI[1].toFixed(2)}) over ${r.N} syllables. `+
     `Rhythm is <b>${reg}</b> (interval CV ${f(r.cv)}%, 95% CI ${f(r.cvCI[0])}–${f(r.cvCI[1])}%), with ${drv}. `+
-    `Loudness changes by <b>${r.decrementDb>0?'−':'+'}${Math.abs(r.decrementDb).toFixed(1)} dB</b> across the run`+(r.decrementDb>3?' (a clear decrement)':'')+'.'+
+    `Loudness changes by <b>${r.decrementDb>0?'−':'+'}${Math.abs(r.decrementDb).toFixed(1)} dB</b> across the run`+(r.agcSuspected||r.clipPct>0.05?' (not trustworthy in this recording, see notes)':r.decrementDb>3?' (a clear decrement)':'')+'.'+
     (r.task==='smr'?` The pa-ta-ka sequence index is ${f(r.tripletIndex,2)}${r.tripletIndex>0.5?', consistent with a repeating three-syllable pattern':', so the three-syllable pattern is not clear (experimental measure)'}.`:'')+
     (r.quality.reasons.length?'<div style="margin-top:6px">Notes:'+reasonsHTML(r.quality.reasons)+'</div>':'')+
     `<div style="margin-top:6px"><i>Rough adult guide ≈ 5–7 syllables/s, with pa-ta-ka usually a little slower than pa-pa-pa. Norms depend on age, language and dialect; this is not a clinical assessment.</i></div>`+truthHTML(r); }
