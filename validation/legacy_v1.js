@@ -1,4 +1,4 @@
-/* DDKScope v1.0 detector and metrics, copied from the v1.0 index.html (tag v1.0) and wrapped for Node,
+/* DDKScope v1.0 detector and metrics, copied from the v1.0 index.html (branch v1.0) and wrapped for Node,
  * so v1 and v2 can be compared on identical audio. Logic unchanged (sensitivity 0.22 = v1 default). */
 'use strict';
 const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;

@@ -63,7 +63,7 @@ high lag-3 correlation. It is experimental and not validated on real speech.
 
 `node validation/run.js` synthesises 288 recordings (6 speaking patterns × 6 recording conditions ×
 8 seeds) with known syllable times and runs the v1.0 detector (`validation/legacy_v1.js`, copied from
-tag `v1.0`) and v2 on identical audio.
+the `v1.0` branch) and v2 on identical audio.
 
 | Condition | Syllable F1 v1 → v2 | Rate error v1 → v2 | Rhythm CV error v1 → v2 |
 |---|---|---|---|
@@ -124,7 +124,7 @@ Tests: `npm test` (unit tests) and `npm run validate` (the 288-recording check, 
 - `test/core.test.js` — unit tests. `CRITIQUE.md` — the self-review and responses.
 
 **About the v1.0 numbers.** Earlier descriptions quoted v1.0's simulator results (6.6/s and 3.4/s
-rates, rhythm CV 29%, amplitude decrement 43%). They are reproducible from tag `v1.0`. The rates and
+rates, rhythm CV 29%, amplitude decrement 43%). They are reproducible from the `v1.0` branch. The rates and
 CV matched that simulator's truth; the 43% decrement was below its true ~53% and the detector missed
 2 of 30 syllables in that run (CRITIQUE.md, point 1).
 
