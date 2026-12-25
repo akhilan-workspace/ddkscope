@@ -1,0 +1,85 @@
+# DDKScope — hard self-review
+
+A reviewer-style critique of my own tool, written as harshly as I could, followed by what I changed
+and the evidence. Every number here comes from `node validation/run.js` (see
+`validation/RESULTS.md`), so it can be rerun.
+
+## Round 1 critique of v1.0 (December 2026)
+
+Severity: **[major]** would make a reviewer doubt the result; **[minor]** weakens it; **[code]** engineering.
+
+1. **[major] "Verified against ground truth" compared against the wrong thing.** The README quotes
+   "Normal 6.6/s, Slow 3.4/s, Irregular CV ≈ 29%, Decrementing ≈ 43%" as recovered values, but never
+   states the true values. The simulator stores the true syllable times (`State._trueOnsets`) and
+   the code never uses them. Checking properly: rates match (6.58 vs 6.59, 3.36 vs 3.36), but in the
+   decrementing case the detector **misses 2 of 30 syllables** and the true loudness decrement is
+   about **53%** (−6.6 dB), not 43%. "Recovers 43%" is an under-estimate presented as a success.
+2. **[major] The test signal is far too easy.** Syllables are identical harmonic tones with a click,
+   separated by silence, in white noise. Real "pa-ta-ka" has formant-shaped vowels, place-specific
+   bursts and aspiration, vowels that shorten and run together at fast rates, room reverberation, and
+   speech-like background noise. One clean seed per scenario says nothing about real recordings.
+3. **[major] The detector breaks in predictable ways.** The threshold is `max(2.2·median, sens·max)`:
+   - one loud transient (a cough, a mic bump, a door) raises `max` and suppresses every real syllable;
+   - at fast rates, syllables fill most frames, the *median* rises, and `2.2·median` can exceed the
+     peaks; and
+   - there is no notion of *prominence*, so reverberant tails and noise bumps above threshold count.
+4. **[major] Timing uses loudness peaks, not syllable onsets.** Intervals are measured peak-to-peak of
+   the RMS envelope, so they inherit vowel-length variation. Clinical DDK timing is onset-based.
+5. **[major] The SMR / AMR selector does nothing** except change a label. For "pa-ta-ka" it neither
+   checks the three-syllable structure nor adjusts reference ranges. That is misleading UI.
+6. **[minor] Decrement is a linear fit on linear amplitude.** Loudness is perceived and conventionally
+   reported in dB; a least-squares fit is pulled by one loud or soft syllable. A robust slope in dB
+   (Theil–Sen) is the right tool.
+7. **[minor] No uncertainty.** A rate from 16 syllables is reported to two decimals with no interval.
+8. **[minor] One reference band for everything.** "Typical 5–7/s" is applied to both tasks and all
+   ages and languages; the colour-coded verdict implies a clinical threshold that doesn't exist here.
+9. **[minor] No rejection of non-speech events.** Breaths before the run, a cough after it, or a click
+   are all candidate "syllables". Vowel nuclei are voiced; nothing checks voicing.
+10. **[code] Single inline script with dead code** (`toMonoNorm`, unused `sc.amp0`, unused true
+    onsets), no tests, numbers in the README not reproducible by anyone else.
+11. **[minor] README over-claims novelty.** Automated DDK analysis exists (commercial Motor Speech
+    Profile, Praat scripts, published neural-network DDK detectors). The honest contribution is an
+    open, transparent, browser-only pipeline with a published validation.
+
+## Response to round 1 (v2.0)
+
+Numbers below are from `validation/RESULTS.md` (288 synthetic recordings, fixed seeds) and the eSpeak check.
+
+| # | What changed | Evidence |
+|---|---|---|
+| 1 | Validation now compares against the true syllable times of every recording (syllable F1, rate, rhythm CV and decrement errors) instead of quoting recovered values without the truth. The README says plainly what v1.0's 43% meant. | Decrement: true −8 dB, v2 median 8.1 dB (error 0.4 dB). |
+| 2 | New source-filter synthesiser: formant vowels with jitter, shimmer and f0 declination; /p/ /t/ /k/ bursts with different spectra; aspiration; vowels that shorten at fast rates; white, pink or babble noise; reverberation; cough and click transients. Plus an independent synthesiser (eSpeak). | 6 speaking patterns × 6 conditions × 8 seeds; eSpeak at 3 speeds × 2 noise levels. |
+| 3 | The detector no longer uses `max` or `median` thresholds. Peaks need prominence above their neighbouring valleys, must be voiced, and must sit within 12 dB of the typical syllable; the longest regular run is kept. | Cough after the run: rate error 4.75% → 0.06%, rhythm CV error 21.1 → 0.4 points. Click: 3.40% → 0.06%. |
+| 4 | Intervals are measured onset-to-onset (rise through peak − 6 dB), not peak-to-peak. | Rhythm CV error 1.4 → 0.4 points in a quiet room. |
+| 5 | The SMR setting now changes the analysis: an experimental pa-ta-ka sequence index from burst spectra. | Index > 0.5 in 100% of synthetic pa-ta-ka recordings; 1.50 on eSpeak "pa ta ka". |
+| 6 | Decrement is a Theil–Sen slope of syllable level in dB, reported in dB and %. | See 1. |
+| 7 | Bootstrap 95% intervals for rate and rhythm CV. | The rate interval contains the speaker's underlying rate in 92% of recordings. |
+| 8 | The verdict now only says whether the rate is below a rough adult guide, with the caveat that norms depend on age, language and dialect; the colour no longer implies a clinical threshold. | — |
+| 9 | Voicing check and run segmentation ignore breaths, coughs and clicks; the notes say how many sounds were ignored. | 40/40 noise-only clips reported invalid. |
+| 10 | Code split into `core.js` (no DOM) and the UI; dead code removed; every README number regenerated by a script. | — |
+| 11 | README describes prior work and states the contribution honestly. | — |
+
+## Round 2 critique of v2.0
+
+1. **[major] Still no real speech.** Both test sets are synthetic. The eSpeak check is independent of my
+   synthesiser but not of synthesis in general. A set of real recordings (healthy volunteers, AMR and
+   SMR, several phones) with hand-marked syllable onsets is the decisive test.
+2. **[major] Reduced syllables are undercounted.** On eSpeak's fluent "pataka", where the unstressed
+   "ka" loses its energy dip, v2 finds 13–14 of 21 syllables. Slurring is exactly what DDK is meant to
+   reveal, so this is the most important algorithmic weakness left.
+3. **[minor] The pa-ta-ka index has no validated threshold** and was only checked on synthetic speech.
+4. **[minor] Short runs** (fewer than ~12 syllables) give unstable CV and nPVI; the confidence notes say
+   so, but the intervals from so few intervals are themselves rough.
+5. **[code] No automated tests** ran on each change.
+
+## Response to round 2
+
+- (5) Added `test/core.test.js` (Node's test runner: Theil–Sen and nPVI on known data, detection on a
+  clean synthetic run, cough rejection, noise-only rejection) and a GitHub Actions workflow that runs
+  the unit tests and the full validation on every push.
+- (2) I tried a gap-filling pass (look for a consonant burst in high-frequency energy inside unusually
+  long gaps). It found only one extra syllable across the six fluent "pataka" cases, so I removed it
+  rather than ship complexity that doesn't work. The README now lists this limitation prominently and
+  advises speakers to articulate each syllable; the proper fix is a detector trained on annotated
+  real recordings.
+- (1), (3), (4) need real data. They are written into the README as the next step.

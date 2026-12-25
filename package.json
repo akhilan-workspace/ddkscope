@@ -1,0 +1,13 @@
+{
+  "name": "ddkscope",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Quantitative oral diadochokinesis (pa-ta-ka) analyser (educational / research prototype).",
+  "scripts": {
+    "test": "node --test test/core.test.js",
+    "validate": "node validation/run.js --check",
+    "espeak": "node validation/espeak_check.js"
+  },
+  "devDependencies": { "mespeak": "^2.0.2" },
+  "license": "MIT"
+}

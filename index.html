@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>DDKScope — Oral Diadochokinesis (Speech-Rate) Analyzer</title>
+<title>DDKScope v2 — oral diadochokinesis (pa-ta-ka) analyser</title>
 <style>
   :root{
     --bg:#f3f8f6; --card:#ffffff; --ink:#16241f; --muted:#5a6b64;
@@ -74,36 +74,37 @@
   .hidden{display:none!important}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#16241f;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:var(--shadow);z-index:50;opacity:0;transition:.2s;pointer-events:none}
   .toast.show{opacity:1}
+  .kv{font-size:12px;color:var(--muted)} .truth{font-size:12px;color:#53635c;margin-top:6px;font-style:italic}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="app">
     <div class="logo">DK</div>
-    <div><h1>DDKScope <span class="chip" style="vertical-align:middle">v1</span></h1>
-      <div class="sub">Quantitative oral diadochokinesis ("pa-ta-ka") — an educational speech-motor analysis tool</div></div>
+    <div><h1>DDKScope <span class="chip" style="vertical-align:middle">v2</span></h1>
+      <div class="sub">Quantitative oral diadochokinesis ("pa-ta-ka"): syllable rate, rhythm and loudness decline from a microphone recording. Educational / research prototype.</div></div>
   </header>
 
   <div class="card intro" style="margin-top:14px">
-    <span class="pill">Why this problem</span>
+    <span class="pill">What it measures</span>
     <div class="intro">
-      <p><b>Diadochokinesis (DDK)</b> — repeating <b>"pa-ta-ka"</b> (or "pa-pa-pa") as fast and evenly as possible — is a
-      standard test of <b>speech-motor control</b>. Speech-language pathologists and neurologists use it to assess
-      <b>dysarthria, cerebellar ataxia, Parkinson's hypokinetic speech, and ALS</b>. Each disorder leaves a signature:
-      <b>slow</b> rate, <b>irregular</b> rhythm (ataxia), or progressive <b>amplitude decrement</b> (hypokinesia).</p>
-      <p>But it is usually scored <b>by ear with a stopwatch</b> — "about 5 per second, a little irregular." DDKScope
-      reframes it as an <b>audio signal-processing problem</b>: it extracts the loudness envelope, detects each syllable,
-      and reports objective <b>rate, rhythm regularity, and amplitude decrement</b> — each with a <b>confidence score</b>.</p>
+      <p><b>Diadochokinesis (DDK)</b> means repeating <b>"pa-pa-pa"</b> (alternating motion rate, AMR) or <b>"pa-ta-ka"</b>
+      (sequential motion rate, SMR) as fast and evenly as possible. Clinicians use it when assessing dysarthria: a <b>slow</b>
+      rate, an <b>irregular</b> rhythm or a <b>fading</b> loudness each point in a different direction. It is usually judged by
+      ear with a stopwatch.</p>
+      <p>DDKScope finds each syllable from the speech-band energy (prominence-based peak picking, a voicing check that ignores
+      clicks, coughs and breaths, and onset timing), then reports the rate, rhythm regularity and loudness decrement, each with
+      an uncertainty. It was tested on 288 synthetic recordings with known syllable times and on eSpeak speech: see
+      <code>validation/RESULTS.md</code>.</p>
     </div>
   </div>
 
   <div class="grid two" style="margin-top:18px">
-    <!-- LEFT -->
     <div class="grid">
       <div class="card">
         <h2><span class="step">1</span> Recording</h2>
-        <p class="lead">Take a breath, then repeat the syllables <b>as fast and steadily as you can</b> for ~5&nbsp;s at a
-        steady loudness. Or simulate a speaker to see the whole pipeline instantly.</p>
+        <p class="lead">Take a breath, then repeat the syllables <b>as fast and evenly as you can</b> for about 5 s, 20–30 cm
+        from the microphone, in a quiet room.</p>
         <div class="row">
           <button class="btn rec" id="btnRec" aria-pressed="false">⏺ Record (mic)</button>
           <button class="btn" id="btnUpload">⬆ Upload audio…</button>
@@ -111,46 +112,42 @@
           <span class="chip" id="recState">—</span>
         </div>
         <div class="row" style="margin-top:10px">
-          <span class="chip">Simulate:</span>
-          <button class="btn ghost sm" data-demo="normal">🟢 Normal ~6.5/s</button>
-          <button class="btn ghost sm" data-demo="slow">🟠 Slow</button>
-          <button class="btn ghost sm" data-demo="ataxic">🔵 Irregular (ataxic)</button>
-          <button class="btn ghost sm" data-demo="hypo">🔴 Decrementing</button>
+          <span class="chip">Simulate a speaker:</span>
+          <button class="btn ghost sm" data-demo="normal">Normal</button>
+          <button class="btn ghost sm" data-demo="slow">Slow</button>
+          <button class="btn ghost sm" data-demo="ataxic">Irregular</button>
+          <button class="btn ghost sm" data-demo="hypo">Decrementing</button>
+          <button class="btn ghost sm" data-demo="fast">Fast</button>
+          <button class="btn ghost sm" data-demo="smr">pa-ta-ka</button>
         </div>
         <div class="row" style="margin-top:8px">
-          <label class="optc">noise <input type="range" id="demoNoise" min="0" max="100" value="20" style="width:90px"><span id="demoNoiseV" class="chip">20%</span></label>
+          <label class="optc">room <select id="simNoise"><option value="white">quiet</option><option value="pink">fan / traffic</option><option value="babble" selected>people talking</option></select></label>
+          <label class="optc">SNR <input type="range" id="simSnr" min="5" max="40" value="20" style="width:80px"><span id="simSnrV" class="chip">20 dB</span></label>
+          <label class="optc"><input type="checkbox" id="simRev"> echoey room</label>
+          <label class="optc"><input type="checkbox" id="simCough"> cough after</label>
           <label class="optc"><input type="checkbox" id="demoSeed" checked> seeded</label>
         </div>
         <canvas id="live" width="900" height="64"></canvas>
-        <div class="meta">
-          <span class="chip" id="mDur">duration: —</span><span class="chip" id="mSr">sample rate: —</span><span class="chip" id="mSrc">source: —</span>
-        </div>
+        <div class="meta"><span class="chip" id="mDur">duration: —</span><span class="chip" id="mSr">sample rate: —</span><span class="chip" id="mSrc">source: —</span></div>
       </div>
 
       <div class="card">
         <h2><span class="step">2</span> Task &amp; analysis</h2>
-        <label class="opt">Task type:
-          <select id="taskMode">
-            <option value="smr">SMR — "pa-ta-ka" (sequential)</option>
-            <option value="amr">AMR — "pa-pa-pa" (single syllable)</option>
-          </select>
-        </label>
-        <label class="opt">Syllable sensitivity:
-          <input type="range" id="sens" min="12" max="40" value="22" style="flex:1;min-width:120px"><span class="chip" id="sensV">0.22</span></label>
-        <div class="progress" id="prog"><i></i></div>
-        <div class="row" style="margin-top:12px">
+        <label class="opt">Task:
+          <select id="taskMode"><option value="amr">AMR: "pa-pa-pa" (one syllable)</option><option value="smr">SMR: "pa-ta-ka" (sequence)</option></select></label>
+        <label class="opt">Minimum syllable prominence:
+          <input type="range" id="prom" min="3" max="12" value="6" style="flex:1;min-width:120px"><span class="chip" id="promV">6 dB</span></label>
+        <p class="lead" style="margin-top:6px">Lower it if quiet syllables are missed; raise it if noise is counted. The default suits most recordings.</p>
+        <div class="row" style="margin-top:8px">
           <button class="btn primary" id="btnAnalyze" disabled>▶ Analyze syllables</button>
           <button class="btn" id="btnReset">Reset</button>
         </div>
-        <p class="lead" style="margin-top:12px">Detected syllables appear as dots on the waveform; the rhythm strip below
-        shows each inter-syllable interval so irregularity is visible at a glance.</p>
       </div>
     </div>
 
-    <!-- RIGHT -->
     <div class="card" id="resultsCard">
       <h2><span class="step">3</span> Result</h2>
-      <div id="emptyResult" class="empty">Record, upload, or simulate a clip to see the syllable rate, rhythm and confidence.</div>
+      <div id="emptyResult" class="empty">Record, upload or simulate a clip to see the syllable rate, rhythm and confidence.</div>
       <div id="resultBody" class="hidden">
         <div class="result-head">
           <div><div class="big"><span id="rateVal">—</span><small> syll/s</small></div>
@@ -160,15 +157,18 @@
         <div class="metrics">
           <div class="metric"><div class="k">Syllables</div><div class="v" id="mN">—</div></div>
           <div class="metric"><div class="k">Mean interval</div><div class="v" id="mIsi">—</div></div>
-          <div class="metric"><div class="k">Regularity (CV)</div><div class="v" id="mCv">—</div></div>
-          <div class="metric"><div class="k">Ampl. decrement</div><div class="v" id="mDec">—</div></div>
+          <div class="metric"><div class="k">Interval CV</div><div class="v" id="mCv">—</div></div>
+          <div class="metric"><div class="k">nPVI</div><div class="v" id="mPvi">—</div></div>
+          <div class="metric"><div class="k">Loudness decrement</div><div class="v" id="mDec">—</div></div>
           <div class="metric"><div class="k">Tempo drift</div><div class="v" id="mDrift">—</div></div>
-          <div class="metric"><div class="k">Voiced SNR</div><div class="v" id="mSnr">—</div></div>
+          <div class="metric"><div class="k">Speech above noise</div><div class="v" id="mSnr">—</div></div>
+          <div class="metric"><div class="k">1st → 2nd half rate</div><div class="v" id="mHalves">—</div></div>
+          <div class="metric"><div class="k">pa-ta-ka sequence</div><div class="v" id="mTri">—</div></div>
         </div>
         <canvas id="chart" class="chart" width="900" height="300"></canvas>
-        <div class="legend"><span><i style="background:#cbd6df"></i>waveform</span><span><i style="background:#138a63"></i>loudness envelope</span>
-          <span><i style="background:#e0792f;height:9px;width:9px;border-radius:50%"></i>syllable</span><span><i style="background:#b9c4cc"></i>threshold</span></div>
-        <div class="clabel">Rhythm — inter-syllable interval per syllable (flat &amp; even = regular):</div>
+        <div class="legend"><span><i style="background:#cbd6df"></i>waveform</span><span><i style="background:#138a63"></i>speech-band energy (dB)</span>
+          <span><i style="background:#e0792f;height:9px;width:9px;border-radius:50%"></i>syllable peak</span><span><i style="background:#7b4fd6"></i>onset</span></div>
+        <div class="clabel">Rhythm: interval before each syllable (flat and even = regular):</div>
         <canvas id="rhythm" class="chart" width="900" height="150"></canvas>
         <div class="interp" id="interp"></div>
         <div class="export-row">
@@ -179,8 +179,7 @@
         </div>
         <div class="session hidden" id="sessionBox">
           <h3>Measurement session</h3>
-          <table class="sess"><thead><tr><th>#</th><th>Task</th><th>Source</th><th class="num">Rate</th>
-            <th class="num">CV%</th><th class="num">Dec%</th><th>Conf.</th><th></th></tr></thead><tbody id="sessBody"></tbody></table>
+          <table class="sess"><thead><tr><th>#</th><th>Task</th><th>Source</th><th class="num">Rate</th><th class="num">CV%</th><th class="num">Dec dB</th><th>Conf.</th><th></th></tr></thead><tbody id="sessBody"></tbody></table>
           <div class="sess-sum" id="sessSum"></div>
           <button class="btn sm" id="btnClearSess" style="margin-top:8px">Clear session</button>
         </div>
@@ -190,275 +189,150 @@
 
   <footer>
     <div class="disc">
-      <b>Not a medical device.</b> DDKScope is an educational / research prototype for studying speech-motor timing.
-      It must not be used for diagnosis or patient care. Microphone, distance and background noise affect the results,
-      and reference ranges vary with age, language and dialect; results are not clinically validated.
-      <details><summary>Background &amp; selected reading (verify before citing)</summary>
+      <b>Not a medical device.</b> DDKScope is an educational / research prototype for studying speech-motor timing. It must
+      not be used for diagnosis or patient care. Microphone, distance, room and language all affect the numbers; reference
+      ranges depend on age, language and dialect, and the tool is not clinically validated.
+      <details><summary>Background &amp; reading (verify before citing)</summary>
         <ul class="refs">
-          <li>Fletcher SG. <i>Time-by-count measurement of diadochokinetic syllable rate.</i> J Speech Hear Res, 1972.</li>
-          <li>Kent, Kent, Rosenbek. <i>Maximum performance tests of speech production.</i> JSHD, 1987.</li>
-          <li>Typical adult DDK rate ≈ 5–7 syllables/s (AMR &amp; SMR); ataxic dysarthria → irregular; hypokinetic (PD) → decrement.</li>
+          <li>Fletcher SG (1972). Time-by-count measurement of diadochokinetic syllable rate. J Speech Hear Res 15:763–770.</li>
+          <li>Kent RD, Kent JF, Rosenbek JC (1987). Maximum performance tests of speech production. J Speech Hear Disord 52:367–387.</li>
+          <li>Low EL, Grabe E, Nolan F (2000). Quantitative characterisations of speech rhythm (nPVI). Language and Speech 43:377–401.</li>
+          <li>Sen PK (1968). Estimates of the regression coefficient based on Kendall's tau (Theil–Sen slope). JASA 63:1379–1389.</li>
         </ul></details>
     </div>
   </footer>
 </div>
 <div class="toast" id="toast"></div>
 
+<script src="core.js"></script>
 <script>
 "use strict";
-/* =========================================================================
-   DDKScope v1 — oral diadochokinesis. Pure client-side, no dependencies.
-   audio -> short-time RMS loudness envelope -> syllable peak detection ->
-   rate / rhythm regularity (CV) / amplitude decrement / tempo drift.
-   ========================================================================= */
-const $=id=>document.getElementById(id);
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const State={ audio:null, results:null, sourceLabel:'', session:[], recording:false };
+/* DDKScope v2 UI. Detection and metrics live in core.js (tested by validation/run.js). */
+const $=id=>document.getElementById(id), C=window.DDKCore;
+const State={ audio:null, results:null, sourceLabel:'', session:[], recording:false, truth:null };
 
-const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:0;
-const std=a=>{ if(a.length<2)return 0; const m=mean(a); return Math.sqrt(a.reduce((s,v)=>s+(v-m)*(v-m),0)/(a.length-1)); };
-function medianArr(a){ const b=[...a].filter(v=>isFinite(v)).sort((x,y)=>x-y),m=b.length>>1; return b.length?(b.length%2?b[m]:(b[m-1]+b[m])/2):0; }
-function maxArr(a){ let m=-Infinity; for(let i=0;i<a.length;i++) if(a[i]>m)m=a[i]; return m; }
-function linreg(xs,ys){ const n=xs.length; if(n<2)return{slope:0,intercept:ys[0]||0}; const mx=mean(xs),my=mean(ys); let num=0,den=0;
-  for(let i=0;i<n;i++){ num+=(xs[i]-mx)*(ys[i]-my); den+=(xs[i]-mx)**2; } const slope=den===0?0:num/den; return {slope,intercept:my-slope*mx}; }
-function mulberry32(seed){ let t=seed>>>0; return ()=>{ t+=0x6D2B79F5; let r=Math.imul(t^(t>>>15),1|t); r^=r+Math.imul(r^(r>>>7),61|r); return ((r^(r>>>14))>>>0)/4294967296; }; }
-let RNG=Math.random;
-
-/* =========================================================================
-   ENVELOPE + SYLLABLE DETECTION
-   ========================================================================= */
-function envelope(x,fs){
-  const win=Math.max(8,Math.round(fs*0.020)), hop=Math.max(2,Math.round(fs*0.005));
-  const n=Math.max(0,Math.floor((x.length-win)/hop)+1); const env=new Float32Array(n),te=new Float32Array(n);
-  for(let i=0;i<n;i++){ let s=0; const st=i*hop; for(let j=0;j<win;j++){ const v=x[st+j]; s+=v*v; } env[i]=Math.sqrt(s/win); te[i]=(st+win/2)/fs; }
-  // light smoothing (3-tap)
-  const sm=new Float32Array(n); for(let i=0;i<n;i++){ let s=0,c=0; for(let j=i-1;j<=i+1;j++) if(j>=0&&j<n){s+=env[j];c++;} sm[i]=s/c; }
-  return {env:sm,te,efs:fs/hop};
-}
-function pickPeaks(env,te,efs,sens){
-  const mx=maxArr(env),med=medianArr(env);
-  const thr=Math.max(med*2.2, mx*sens);
-  const minDist=Math.max(1,Math.round(efs*0.085));      // 85 ms refractory → max ~11/s
-  const peaks=[];
-  for(let i=1;i<env.length-1;i++){
-    if(env[i]>thr && env[i]>=env[i-1] && env[i]>=env[i+1]){
-      const last=peaks[peaks.length-1];
-      if(last && (i-last.i)<minDist){ if(env[i]>last.a){ peaks[peaks.length-1]={i,t:te[i],a:env[i]}; } }
-      else peaks.push({i,t:te[i],a:env[i]});
-    }
-  }
-  return {peaks,thr,mx,med};
-}
-
-/* =========================================================================
-   SOURCES: mic / upload / simulate
-   ========================================================================= */
+/* ---------- sources ---------- */
 let AC=null; const getAC=()=>AC||(AC=new (window.AudioContext||window.webkitAudioContext)());
-function setAudio(data,fs,label){ State.audio={data,fs}; State.sourceLabel=label;
+function setAudio(data,fs,label,truth){ State.audio={data,fs}; State.sourceLabel=label; State.truth=truth||null;
   $('btnAnalyze').disabled=false; $('mDur').textContent='duration: '+(data.length/fs).toFixed(1)+' s';
   $('mSr').textContent='sample rate: '+Math.round(fs)+' Hz'; $('mSrc').textContent='source: '+label; drawLive(); }
-
 $('btnUpload').onclick=()=>$('fileInput').click();
-$('fileInput').onchange=async e=>{ const f=e.target.files[0]; if(!f)return; if(!f.type.startsWith('audio/')&&!/\.(wav|mp3|m4a|ogg|webm|aac)$/i.test(f.name)){ toast('Please choose an audio file.'); return; }
-  try{ const buf=await f.arrayBuffer(); const ab=await getAC().decodeAudioData(buf); setAudio(toMono(ab),ab.sampleRate,f.name); }
+$('fileInput').onchange=async e=>{ const f=e.target.files[0]; if(!f)return;
+  try{ const ab=await getAC().decodeAudioData(await f.arrayBuffer()); setAudio(toMono(ab),ab.sampleRate,f.name); analyzeNow(); }
   catch(err){ toast('Could not decode that audio file.'); } e.target.value=''; };
-function toMono(ab){ const ch=ab.numberOfChannels; const out=new Float32Array(ab.length);
-  for(let c=0;c<ch;c++){ const d=ab.getChannelData(c); for(let i=0;i<ab.length;i++) out[i]+=d[i]/ch; } return out; }
-
+function toMono(ab){ const ch=ab.numberOfChannels,out=new Float32Array(ab.length); for(let c=0;c<ch;c++){ const d=ab.getChannelData(c); for(let i=0;i<ab.length;i++) out[i]+=d[i]/ch; } return out; }
 let mediaRec=null,recChunks=[],recStream=null,recTimer=null;
-$('btnRec').onclick=async()=>{
-  if(State.recording){ stopRec(); return; }
-  if(!navigator.mediaDevices?.getUserMedia){ toast('Mic needs https:// or localhost (not file://). Try Upload or Simulate.'); return; }
+$('btnRec').onclick=async()=>{ if(State.recording){ stopRec(); return; }
+  if(!navigator.mediaDevices?.getUserMedia){ toast('The microphone needs https:// or localhost (not file://). Try Upload or Simulate.'); return; }
   try{ recStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    recChunks=[]; let mime=''; ['audio/webm;codecs=opus','audio/webm','audio/ogg'].forEach(m=>{ if(!mime&&window.MediaRecorder&&MediaRecorder.isTypeSupported(m))mime=m; });
-    mediaRec=new MediaRecorder(recStream,mime?{mimeType:mime}:undefined);
-    mediaRec.ondataavailable=e=>{ if(e.data.size)recChunks.push(e.data); };
-    mediaRec.onstop=async()=>{ const blob=new Blob(recChunks,{type:mime||'audio/webm'});
-      try{ const ab=await getAC().decodeAudioData(await blob.arrayBuffer()); setAudio(toMono(ab),ab.sampleRate,'mic'); }catch(_){ toast('Could not decode the recording.'); } };
+    recChunks=[]; let mime=''; ['audio/webm;codecs=opus','audio/webm','audio/ogg','audio/mp4'].forEach(m=>{ if(!mime&&window.MediaRecorder&&MediaRecorder.isTypeSupported(m))mime=m; });
+    mediaRec=new MediaRecorder(recStream,mime?{mimeType:mime}:undefined); mediaRec.ondataavailable=e=>{ if(e.data.size)recChunks.push(e.data); };
+    mediaRec.onstop=async()=>{ try{ const ab=await getAC().decodeAudioData(await new Blob(recChunks,{type:mime||'audio/webm'}).arrayBuffer()); setAudio(toMono(ab),ab.sampleRate,'mic'); analyzeNow(); }
+      catch(_){ toast('Could not decode the recording.'); } };
     mediaRec.start(); State.recording=true; $('btnRec').setAttribute('aria-pressed','true'); $('btnRec').textContent='⏹ Stop';
-    let left=6; $('recState').textContent='recording… '+left+'s';
-    recTimer=setInterval(()=>{ left--; $('recState').textContent='recording… '+left+'s'; if(left<=0) stopRec(); },1000);
+    let left=7; $('recState').textContent='recording… '+left+'s'; recTimer=setInterval(()=>{ left--; $('recState').textContent='recording… '+left+'s'; if(left<=0) stopRec(); },1000);
   }catch(err){ toast('Mic error: '+err.message); } };
 function stopRec(){ if(!State.recording)return; State.recording=false; clearInterval(recTimer);
-  $('btnRec').setAttribute('aria-pressed','false'); $('btnRec').textContent='⏺ Record (mic)'; $('recState').textContent='processing…';
-  try{ mediaRec.stop(); }catch(_){} if(recStream){ recStream.getTracks().forEach(t=>t.stop()); recStream=null; } setTimeout(()=>{ if($('recState').textContent==='processing…')$('recState').textContent='—'; },1500); }
-
-const SCEN={
-  normal:{rate:6.5,n:28,cv:0.05,drift:0.00,decay:0.00,f0:130,label:'Normal'},
-  slow:  {rate:3.4,n:16,cv:0.08,drift:0.00,decay:0.03,f0:120,label:'Slow'},
-  ataxic:{rate:5.2,n:24,cv:0.52,drift:0.00,decay:0.05,f0:140,label:'Irregular'},
-  hypo:  {rate:6.2,n:30,cv:0.06,drift:0.18,decay:0.55,f0:125,label:'Decrementing'},
-};
-$('demoNoise').oninput=function(){ $('demoNoiseV').textContent=this.value+'%'; };
-$('sens').oninput=function(){ $('sensV').textContent=(this.value/100).toFixed(2); };
+  $('btnRec').setAttribute('aria-pressed','false'); $('btnRec').textContent='⏺ Record (mic)'; $('recState').textContent='—';
+  try{ mediaRec.stop(); }catch(_){} if(recStream){ recStream.getTracks().forEach(t=>t.stop()); recStream=null; } }
+$('simSnr').oninput=function(){ $('simSnrV').textContent=this.value+' dB'; };
+$('prom').oninput=function(){ $('promV').textContent=this.value+' dB'; };
+$('prom').onchange=()=>{ if(State.audio) analyzeNow(); };
 document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>simulate(b.dataset.demo));
-function simulate(key){ const sc=SCEN[key]; RNG=$('demoSeed').checked?mulberry32(0x71+key.length*9+Math.round(sc.rate*100)):Math.random;
-  const noise=(+$('demoNoise').value/100)*0.05, fs=16000, isi0=1/sc.rate;
-  const onsets=[]; let t=0.4; for(let k=0;k<sc.n;k++){ onsets.push(t); let isi=isi0*(1+(RNG()*2-1)*sc.cv)+isi0*sc.drift*(k/sc.n); t+=Math.max(0.07,isi); }
-  const len=Math.round((t+0.5)*fs), x=new Float32Array(len);
-  for(let k=0;k<sc.n;k++){ const amp=Math.max(0.05,sc.amp0||1)*(1-sc.decay*(k/sc.n))*(0.85+0.3*RNG());
-    const on=Math.round(onsets[k]*fs), sl=Math.round(Math.min(isi0*0.7,0.14)*fs), burst=Math.round(0.012*fs);
-    for(let j=0;j<burst&&on+j<len;j++) x[on+j]+=amp*0.6*(RNG()*2-1)*Math.exp(-j/(0.004*fs));
-    for(let j=0;j<sl&&on+j<len;j++){ const tt=j/fs,envv=Math.sin(Math.PI*j/sl); let s=0; for(let h=1;h<=5;h++) s+=Math.sin(2*Math.PI*sc.f0*h*tt)/h; x[on+j]+=amp*envv*0.5*s; } }
-  for(let i=0;i<len;i++) x[i]+=(RNG()*2-1)*noise;
-  let mx=0; for(let i=0;i<len;i++)mx=Math.max(mx,Math.abs(x[i])); if(mx>0)for(let i=0;i<len;i++)x[i]/=mx*1.05;
-  State._trueOnsets=onsets; setAudio(x,fs,'sim:'+sc.label); analyzeNow();
-}
-function toMonoNorm(){}
+function simulate(key){ const sc=C.SCENARIOS[key];
+  const seed=$('demoSeed').checked?(0x71+key.length*9+Math.round(sc.rate*100)):(Math.random()*1e9)|0;
+  const s=C.synthesize(Object.assign({},sc,{noise:$('simNoise').value,snrDb:+$('simSnr').value,t60:$('simRev').checked?0.5:0,transient:$('simCough').checked?'cough':'none',seed}));
+  $('taskMode').value=sc.task; setAudio(s.x,s.fs,'sim:'+sc.label,s.truth); analyzeNow(); }
 
-/* =========================================================================
-   ANALYZE
-   ========================================================================= */
+/* ---------- analysis + render ---------- */
 $('btnAnalyze').onclick=analyzeNow;
-function analyzeNow(){ if(!State.audio){toast('Nothing to analyze.');return;} State.results=analyze(State.audio); renderResult(State.results); }
-function analyze(audio){
-  const {data,fs}=audio, sens=+$('sens').value/100;
-  const {env,te,efs}=envelope(data,fs);
-  const {peaks,thr,mx,med}=pickPeaks(env,te,efs,sens);
-  const N=peaks.length;
-  const times=peaks.map(p=>p.t), amps=peaks.map(p=>p.a);
-  const dur=data.length/fs;
-  let rate=null,isis=[],meanIsi=null,cv=null,decrement=null,drift=null;
-  if(N>=2){ rate=(N-1)/(times[N-1]-times[0]);
-    for(let i=1;i<N;i++) isis.push(times[i]-times[i-1]);
-    meanIsi=mean(isis); cv=meanIsi>0?std(isis)/meanIsi*100:null;
-    const idx=amps.map((_,i)=>i); const la=linreg(idx,amps);
-    const a0=la.intercept, aEnd=la.intercept+la.slope*(N-1);
-    decrement=a0>1e-9?(a0-aEnd)/a0*100:0;                  // +% = quieter over time
-    const li=linreg(idx.slice(1),isis); drift=meanIsi>0? li.slope/meanIsi*100*(N-1):0; // % ISI change end-vs-start
-  }
-  // voiced SNR: median syllable-peak loudness vs a low-percentile noise floor
-  const sorted=[...env].sort((a,b)=>a-b); const floor=Math.max(sorted[Math.floor(sorted.length*0.10)]||0,1e-9);
-  const sig=N>0?medianArr(amps):mx; const snr=20*Math.log10(sig/floor);
-  const valid = N>=6 && snr>=8 && dur>=1.0 && rate>0 && rate<12;
-  const q=score({N,snr,cv,valid,rate});
-  return {fs,dur,env,te,efs,peaks,thr,mx,med,N,rate,isis,meanIsi,cv,decrement,drift,snr,valid,quality:q,
-    waveform:downsampleWave(data,900)};
-}
-function downsampleWave(x,cols){ const n=x.length,out=[]; const bin=Math.max(1,Math.floor(n/cols));
-  for(let c=0;c<cols;c++){ let mn=1,mx=-1; const st=c*bin; if(st>=n)break; for(let j=0;j<bin&&st+j<n;j++){ const v=x[st+j]; if(v<mn)mn=v; if(v>mx)mx=v; } out.push([mn,mx,(st+bin/2)/n]); } return out; }
-const RANK={Good:0,Fair:1,Poor:2},worse=(a,b)=>RANK[b]>RANK[a]?b:a;
-function score(m){ if(!m.valid)return{level:'Poor',reasons:['too few syllables / signal too weak to measure reliably']};
-  let lvl='Good'; const reasons=[];
-  if(m.N<10){ reasons.push('few syllables — record a longer, faster run for a stable rate'); lvl=worse(lvl,'Fair'); }
-  if(m.snr<12){ reasons.push('low voiced signal-to-noise (background noise / mic distance)'); lvl=worse(lvl,'Fair'); if(m.snr<8)lvl='Poor'; }
-  if(m.cv>45){ reasons.push('very high interval variability — check for mis-detected syllables or extreme irregularity'); lvl=worse(lvl,'Fair'); }
-  return {level:lvl,reasons}; }
-
-/* =========================================================================
-   RENDER
-   ========================================================================= */
-function rateClass(rate,valid){ if(!valid||rate==null)return{cls:'v-none',txt:'indeterminate'};
-  if(rate>=5)return{cls:'v-good',txt:'within typical range'}; if(rate>=4)return{cls:'v-warn',txt:'mildly slow'}; return{cls:'v-bad',txt:'slow'}; }
-function regText(cv){ if(cv==null)return''; if(cv<15)return'regular'; if(cv<25)return'mildly irregular'; return'irregular'; }
-const CONFCLS={Good:'v-good',Fair:'v-warn',Poor:'v-bad'};
+function analyzeNow(){ if(!State.audio){ toast('Nothing to analyze.'); return; }
+  State.results=C.analyze(State.audio.data,State.audio.fs,{task:$('taskMode').value,promDb:+$('prom').value}); renderResult(State.results); }
+$('taskMode').onchange=()=>{ if(State.audio) analyzeNow(); };
+function rateClass(r){ if(!r.valid) return {cls:'v-none',txt:'indeterminate'};
+  return r.rate<4?{cls:'v-warn',txt:'below the rough adult guide'}:{cls:'v-good',txt:'in or above the rough adult guide'}; }
+function regText(cv){ if(cv==null||!isFinite(cv)) return ''; return cv<12?'regular':cv<20?'mildly irregular':'irregular'; }
+const CONFCLS={Good:'v-good',Fair:'v-warn',Poor:'v-bad'}, f=(v,d=1)=>v==null||!isFinite(v)?'—':v.toFixed(d);
 function renderResult(r){ $('emptyResult').classList.add('hidden'); $('resultBody').classList.remove('hidden');
-  const poor=r.quality.level==='Poor'||!r.valid, v=rateClass(r.rate,r.valid);
-  $('rateVal').textContent=r.valid?r.rate.toFixed(2):'—';
-  $('subLabel').textContent=($('taskMode').value==='smr'?'"pa-ta-ka" (SMR)':'"pa-pa-pa" (AMR)')+' diadochokinetic rate';
-  const reg=regText(r.cv); const decTag=(r.valid&&r.decrement!=null&&r.decrement>20)?' · decrementing':'';
-  const vtxt=v.txt+(reg&&r.valid?' · '+reg:'')+decTag;
-  let cls=v.cls; if(reg==='irregular')cls='v-bad'; else if(decTag)cls='v-warn';
-  const vd=$('verdict'); vd.className='verdict '+cls; vd.textContent=vtxt;
-  const cb=$('confBadge'); cb.className='conf '+CONFCLS[r.quality.level]; cb.textContent='confidence: '+r.quality.level;
-  $('mN').textContent=r.N; $('mIsi').textContent=r.meanIsi!=null?(r.meanIsi*1000).toFixed(0)+' ms':'—';
-  $('mCv').textContent=r.cv!=null?r.cv.toFixed(1)+'%':'—'; $('mDec').textContent=r.decrement!=null?r.decrement.toFixed(0)+'%':'—';
-  $('mDrift').textContent=r.drift!=null?(r.drift>0?'+':'')+r.drift.toFixed(0)+'%':'—'; $('mSnr').textContent=r.snr.toFixed(0)+' dB';
+  const ok=r.valid, v=rateClass(r);
+  $('rateVal').textContent=ok?r.rate.toFixed(2):'—';
+  $('subLabel').textContent=(r.task==='smr'?'"pa-ta-ka" (SMR)':'"pa-pa-pa" (AMR)')+(ok&&r.rateCI?` · 95% CI ${r.rateCI[0].toFixed(2)}–${r.rateCI[1].toFixed(2)}`:'');
+  const reg=regText(r.cv); $('verdict').className='verdict '+(reg==='irregular'&&ok?'v-warn':v.cls); $('verdict').textContent=v.txt+(ok&&reg?' · '+reg:'');
+  $('confBadge').className='conf '+CONFCLS[r.quality.level]; $('confBadge').textContent='confidence: '+r.quality.level;
+  $('mN').textContent=r.N; $('mIsi').textContent=r.meanIsi?(r.meanIsi*1000).toFixed(0)+' ms':'—';
+  $('mCv').textContent=r.cv!=null?f(r.cv)+'%':'—'; $('mPvi').textContent=f(r.npvi,0);
+  $('mDec').textContent=r.decrementDb!=null?f(r.decrementDb)+' dB':'—'; $('mDrift').textContent=r.driftPct!=null?(r.driftPct>0?'+':'')+f(r.driftPct,0)+'%':'—';
+  $('mSnr').textContent=f(r.snr,0)+' dB'; $('mHalves').textContent=isFinite(r.rateFirstHalf)?f(r.rateFirstHalf,1)+' → '+f(r.rateSecondHalf,1):'—';
+  $('mTri').textContent=r.task!=='smr'?'n/a (AMR)':isFinite(r.tripletIndex)?f(r.tripletIndex,2)+(r.tripletIndex>0.5?' ✓':' ?'):'—';
   drawChart(r); drawRhythm(r);
-  const interp=$('interp');
-  if(poor){ interp.className='interp bad';
-    interp.innerHTML='⚠ <b>Low-confidence / indeterminate.</b> '+reasonsHTML(r.quality.reasons)+
-      '<div style="margin-top:6px">Fixes: record ~5&nbsp;s in a quiet room close to the mic, keep a steady loudness, and tune the <b>syllable sensitivity</b> slider so the dots land on each beat.</div>';
-  }else{ const drv=r.drift>8?'slowing':r.drift<-8?'speeding up':'steady tempo';
-    const decN=r.decrement>20?` There is a notable <b>amplitude decrement (${r.decrement.toFixed(0)}%)</b> — the hallmark of hypokinetic (e.g. parkinsonian) speech.`:'';
-    const extra=r.quality.reasons.length?('<div style="margin-top:6px">Notes:'+reasonsHTML(r.quality.reasons)+'</div>'):'';
-    interp.className='interp'+(r.quality.level==='Fair'?' warn':'');
-    interp.innerHTML=`Rate <b>${r.rate.toFixed(2)} syllables/s</b> over ${r.N} syllables `+
-      `(typical adult ≈ 5–7/s). Rhythm is <b>${reg}</b> (interval CV ${r.cv.toFixed(1)}%), with ${drv}.${decN}${extra}`+
-      `<div style="margin-top:6px"><i>Illustrative only — reference ranges depend on age, language and dialect; this is not a clinical assessment.</i></div>`; }
-}
+  const el=$('interp');
+  if(!ok){ el.className='interp bad'; el.innerHTML='⚠ <b>Indeterminate.</b>'+reasonsHTML(r.quality.reasons)+
+      '<div style="margin-top:6px">Record about 5 s of continuous repetitions in a quiet room, 20–30 cm from the microphone.</div>'+truthHTML(r); return; }
+  el.className='interp'+(r.quality.level==='Good'?'':' warn');
+  const drv=r.driftPct>10?'slowing down':r.driftPct<-10?'speeding up':'a steady tempo';
+  el.innerHTML=`Rate <b>${r.rate.toFixed(2)} syllables/s</b> (95% CI ${r.rateCI[0].toFixed(2)}–${r.rateCI[1].toFixed(2)}) over ${r.N} syllables. `+
+    `Rhythm is <b>${reg}</b> (interval CV ${f(r.cv)}%, 95% CI ${f(r.cvCI[0])}–${f(r.cvCI[1])}%), with ${drv}. `+
+    `Loudness changes by <b>${r.decrementDb>0?'−':'+'}${Math.abs(r.decrementDb).toFixed(1)} dB</b> across the run`+(r.decrementDb>3?' (a clear decrement)':'')+'.'+
+    (r.task==='smr'?` The pa-ta-ka sequence index is ${f(r.tripletIndex,2)}${r.tripletIndex>0.5?', consistent with a repeating three-syllable pattern':', so the three-syllable pattern is not clear (experimental measure)'}.`:'')+
+    (r.quality.reasons.length?'<div style="margin-top:6px">Notes:'+reasonsHTML(r.quality.reasons)+'</div>':'')+
+    `<div style="margin-top:6px"><i>Rough adult guide ≈ 5–7 syllables/s, with pa-ta-ka usually a little slower than pa-pa-pa. Norms depend on age, language and dialect; this is not a clinical assessment.</i></div>`+truthHTML(r); }
+function truthHTML(r){ const t=State.truth; if(!t) return ''; const m=C.matchToTruth(r.peaks.map(p=>p.onset),t.onsets);
+  return `<div class="truth">Simulation truth: ${t.n} syllables, rate ${t.rate.toFixed(2)}/s, interval CV ${t.cv.toFixed(1)}%, decrement ${t.decrementDb} dB. Detection: ${m.tp} correct, ${m.fp} extra, ${m.fn} missed.</div>`; }
 function reasonsHTML(rs){ return '<ul>'+rs.map(x=>'<li>'+x+'</li>').join('')+'</ul>'; }
-
 function drawChart(r){ const cv=$('chart'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad={l:10,r:10,t:10,b:22};
-  ctx.clearRect(0,0,W,H); const x0=pad.l,x1=W-pad.r,mid=(H-pad.b)/2+pad.t/2,y0=pad.t,y1=H-pad.b;
-  const T=r.dur, X=t=>x0+t/T*(x1-x0);
-  // waveform
-  ctx.strokeStyle='#cbd6df'; ctx.beginPath();
-  for(const [mn,mx,tn] of r.waveform){ const x=x0+tn*(x1-x0); ctx.moveTo(x,mid+mn*(mid-y0)); ctx.lineTo(x,mid+mx*(mid-y0)); } ctx.stroke();
-  // envelope (scaled to upper half region)
-  const eMax=Math.max(r.mx,1e-6); ctx.strokeStyle='#138a63'; ctx.lineWidth=2; ctx.beginPath();
-  for(let i=0;i<r.env.length;i++){ const x=X(r.te[i]),y=y1-(r.env[i]/eMax)*(y1-y0); i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke(); ctx.lineWidth=1;
-  // threshold
-  const yt=y1-(r.thr/eMax)*(y1-y0); ctx.strokeStyle='#b9c4cc'; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(x0,yt); ctx.lineTo(x1,yt); ctx.stroke(); ctx.setLineDash([]);
-  // syllable peaks
-  for(const p of r.peaks){ const x=X(p.t),y=y1-(p.a/eMax)*(y1-y0); ctx.fillStyle='#e0792f'; ctx.beginPath(); ctx.arc(x,y,4,0,7); ctx.fill();
-    ctx.strokeStyle='rgba(224,121,47,.35)'; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,y1); ctx.stroke(); }
-  // time axis
+  ctx.clearRect(0,0,W,H); const x0=pad.l,x1=W-pad.r,y0=pad.t,y1=H-pad.b,mid=(y0+y1)/2,T=r.dur,X=t=>x0+t/T*(x1-x0);
+  const wave=downsampleWave(State.audio.data,900); ctx.strokeStyle='#cbd6df'; ctx.beginPath();
+  for(const [mn,mx,tn] of wave){ const x=x0+tn*(x1-x0); ctx.moveTo(x,mid+mn*(mid-y0)); ctx.lineTo(x,mid+mx*(mid-y0)); } ctx.stroke();
+  const lo=r.floor-6, hi=Math.max(...r.E)+3, Y=e=>y1-(Math.max(e,lo)-lo)/(hi-lo)*(y1-y0);
+  ctx.strokeStyle='#138a63'; ctx.lineWidth=2; ctx.beginPath(); for(let i=0;i<r.E.length;i++){ const x=X(r.te[i]),y=Y(r.E[i]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke(); ctx.lineWidth=1;
+  for(const p of r.peaks){ ctx.strokeStyle='rgba(123,79,214,.55)'; ctx.beginPath(); ctx.moveTo(X(p.onset),y0); ctx.lineTo(X(p.onset),y1); ctx.stroke();
+    ctx.fillStyle='#e0792f'; ctx.beginPath(); ctx.arc(X(p.t),Y(p.level),4,0,7); ctx.fill(); }
+  if(State.truth){ ctx.fillStyle='#16241f'; for(const t of State.truth.onsets) ctx.fillRect(X(t)-0.5,y1-6,1.5,6); }
   ctx.fillStyle='#8b988f'; ctx.font='11px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='top';
-  for(let s=0;s<=T;s++){ const x=X(s); ctx.fillStyle='#eef3f0'; ctx.fillRect(x,y0,1,y1-y0); ctx.fillStyle='#8b988f'; ctx.fillText(s+'s',x,y1+5); }
-}
+  for(let s=0;s<=T;s++){ const x=X(s); ctx.fillStyle='#eef3f0'; ctx.fillRect(x,y0,1,y1-y0); ctx.fillStyle='#8b988f'; ctx.fillText(s+'s',x,y1+5); } }
+function downsampleWave(x,cols){ const n=x.length,out=[],bin=Math.max(1,Math.floor(n/cols)); let mxa=1e-9; for(let i=0;i<n;i++) mxa=Math.max(mxa,Math.abs(x[i]));
+  for(let c=0;c<cols;c++){ let mn=1,mx=-1; const st=c*bin; if(st>=n)break; for(let j=0;j<bin&&st+j<n;j++){ const v=x[st+j]/mxa; if(v<mn)mn=v; if(v>mx)mx=v; } out.push([mn,mx,(st+bin/2)/n]); } return out; }
 function drawRhythm(r){ const cv=$('rhythm'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad={l:40,r:12,t:12,b:22};
   ctx.clearRect(0,0,W,H); const x0=pad.l,x1=W-pad.r,y0=pad.t,y1=H-pad.b;
-  if(!r.isis||r.isis.length<1){ ctx.fillStyle='#8b988f'; ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.fillText('not enough syllables',W/2,H/2); return; }
-  const isiMs=r.isis.map(v=>v*1000), mx=Math.max(maxArr(isiMs),1), nb=isiMs.length;
-  const Y=v=>y1-(v/(mx*1.15))*(y1-y0), bw=(x1-x0)/nb;
-  // y gridlines
+  if(!r.isis||!r.isis.length){ ctx.fillStyle='#8b988f'; ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.fillText('not enough syllables',W/2,H/2); return; }
+  const ms=r.isis.map(v=>v*1000),mx=Math.max(...ms,1),nb=ms.length,Y=v=>y1-(v/(mx*1.15))*(y1-y0),bw=(x1-x0)/nb;
   ctx.fillStyle='#8b988f'; ctx.font='10px sans-serif'; ctx.textAlign='right'; ctx.textBaseline='middle';
-  for(let g=0;g<=mx*1.15;g+=Math.max(50,Math.round(mx/3/50)*50)){ const y=Y(g); ctx.strokeStyle='#eef3f0'; ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x1,y); ctx.stroke(); ctx.fillText(g+'',x0-5,y); }
-  // mean line
+  const step=Math.max(50,Math.round(mx/3/50)*50); for(let g=0;g<=mx*1.15;g+=step){ const y=Y(g); ctx.strokeStyle='#eef3f0'; ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x1,y); ctx.stroke(); ctx.fillText(g+'',x0-5,y); }
   const ym=Y(r.meanIsi*1000); ctx.strokeStyle='#138a63'; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.moveTo(x0,ym); ctx.lineTo(x1,ym); ctx.stroke(); ctx.setLineDash([]);
-  // bars
-  for(let i=0;i<nb;i++){ const x=x0+i*bw, h=y1-Y(isiMs[i]); const dev=Math.abs(isiMs[i]-r.meanIsi*1000)/(r.meanIsi*1000);
-    ctx.fillStyle=dev>0.25?'#e0792f':'#36b487'; ctx.fillRect(x+bw*0.15,Y(isiMs[i]),bw*0.7,h); }
-  ctx.fillStyle='#8b988f'; ctx.font='11px sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText('interval # (ms) — green=even, orange=>25% off mean',x0,y1+5);
-}
+  for(let i=0;i<nb;i++){ const dev=Math.abs(ms[i]-r.meanIsi*1000)/(r.meanIsi*1000); ctx.fillStyle=dev>0.25?'#e0792f':'#36b487'; ctx.fillRect(x0+i*bw+bw*0.15,Y(ms[i]),bw*0.7,y1-Y(ms[i])); }
+  ctx.fillStyle='#8b988f'; ctx.font='11px sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText('interval (ms): green = within 25% of the mean, orange = further off',x0,y1+5); }
+function drawLive(){ const cv=$('live'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height; ctx.fillStyle='#0c1714'; ctx.fillRect(0,0,W,H); if(!State.audio) return;
+  const wave=downsampleWave(State.audio.data,W); ctx.strokeStyle='#36b487'; ctx.beginPath(); for(const [mn,mx,tn] of wave){ const x=tn*W; ctx.moveTo(x,H/2+mn*H/2*0.92); ctx.lineTo(x,H/2+mx*H/2*0.92); } ctx.stroke(); }
 
-/* =========================================================================
-   live preview (static waveform of loaded clip)
-   ========================================================================= */
-function drawLive(){ const cv=$('live'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height; ctx.fillStyle='#0c1714'; ctx.fillRect(0,0,W,H);
-  if(!State.audio)return; const wave=downsampleWave(State.audio.data,W); ctx.strokeStyle='#36b487'; ctx.beginPath();
-  for(const [mn,mx,tn] of wave){ const x=tn*W; ctx.moveTo(x,H/2+mn*H/2*0.92); ctx.lineTo(x,H/2+mx*H/2*0.92); } ctx.stroke(); }
-
-/* =========================================================================
-   SESSION + EXPORT
-   ========================================================================= */
-$('btnSave').onclick=()=>{ const r=State.results; if(!r||!r.valid){toast('Only valid measurements can be saved.');return;}
-  State.session.push({task:$('taskMode').value.toUpperCase(),src:State.sourceLabel,rate:r.rate,cv:r.cv,dec:r.decrement,conf:r.quality.level}); renderSession(); toast('Measurement saved.'); };
+/* ---------- session + export ---------- */
+$('btnSave').onclick=()=>{ const r=State.results; if(!r||!r.valid){ toast('Only valid measurements can be saved.'); return; }
+  State.session.push({task:r.task.toUpperCase(),src:State.sourceLabel,rate:r.rate,cv:r.cv,dec:r.decrementDb,conf:r.quality.level}); renderSession(); toast('Measurement saved.'); };
 $('btnClearSess').onclick=()=>{ State.session=[]; renderSession(); };
-function renderSession(){ const box=$('sessionBox'),tb=$('sessBody'); if(!State.session.length){ box.classList.add('hidden'); return; }
-  box.classList.remove('hidden');
-  tb.innerHTML=State.session.map((m,i)=>`<tr><td>${i+1}</td><td>${m.task}</td><td>${escapeHtml(m.src)}</td>
-    <td class="num">${m.rate.toFixed(2)}</td><td class="num">${m.cv!=null?m.cv.toFixed(0):'—'}</td>
-    <td class="num">${m.dec!=null?m.dec.toFixed(0):'—'}</td><td>${m.conf}</td>
+function renderSession(){ const box=$('sessionBox'),tb=$('sessBody'); if(!State.session.length){ box.classList.add('hidden'); return; } box.classList.remove('hidden');
+  tb.innerHTML=State.session.map((m,i)=>`<tr><td>${i+1}</td><td>${m.task}</td><td>${escapeHtml(m.src)}</td><td class="num">${m.rate.toFixed(2)}</td><td class="num">${f(m.cv,0)}</td><td class="num">${f(m.dec)}</td><td>${m.conf}</td>
     <td><button class="btn sm" data-del="${i}" style="padding:2px 7px">✕</button></td></tr>`).join('');
   tb.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ State.session.splice(+b.dataset.del,1); renderSession(); });
-  const rs=State.session.map(m=>m.rate),mu=mean(rs),sd=std(rs);
-  $('sessSum').innerHTML=`Mean rate <b>${mu.toFixed(2)} syll/s</b> ± ${sd.toFixed(2)} (SD), n=${rs.length}. <span class="chip">${rateClass(mu,true).txt}</span>`;
-}
+  const rs=State.session.map(m=>m.rate); $('sessSum').innerHTML=`Mean rate <b>${C.mean(rs).toFixed(2)} syll/s</b>`+(rs.length>1?` ± ${C.sd(rs).toFixed(2)} (SD)`:'')+`, n=${rs.length}.`; }
 function escapeHtml(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-$('btnCsv').onclick=()=>{ const r=State.results; if(!r)return; let csv='syllable,time_s,amplitude,interval_ms\n';
-  r.peaks.forEach((p,i)=>{ csv+=`${i+1},${p.t.toFixed(4)},${p.a.toFixed(5)},${i>0?((p.t-r.peaks[i-1].t)*1000).toFixed(1):''}\n`; });
+$('btnCsv').onclick=()=>{ const r=State.results; if(!r) return; let csv='syllable,onset_s,peak_s,level_db,prominence_db,voicing,interval_ms\n';
+  r.peaks.forEach((p,i)=>{ csv+=`${i+1},${p.onset.toFixed(4)},${p.t.toFixed(4)},${p.level.toFixed(2)},${p.prom.toFixed(2)},${p.voiced.toFixed(3)},${i>0?((p.onset-r.peaks[i-1].onset)*1000).toFixed(1):''}\n`; });
   download('ddkscope_syllables.csv',csv,'text/csv'); };
-$('btnJson').onclick=()=>{ const r=State.results; if(!r)return;
-  download('ddkscope_report.json',JSON.stringify({ tool:'DDKScope v1',generated:new Date().toISOString(),source:State.sourceLabel,task:$('taskMode').value,
-    duration_s:+r.dur.toFixed(2),valid:r.valid,confidence:r.quality.level,quality_notes:r.quality.reasons,
-    ddk_rate_syll_per_s:r.valid?+r.rate.toFixed(3):null,syllables:r.N,mean_interval_ms:r.meanIsi!=null?+(r.meanIsi*1000).toFixed(1):null,
-    regularity_cv_pct:r.cv!=null?+r.cv.toFixed(2):null,regularity:regText(r.cv),amplitude_decrement_pct:r.decrement!=null?+r.decrement.toFixed(1):null,
-    tempo_drift_pct:r.drift!=null?+r.drift.toFixed(1):null,voiced_snr_db:+r.snr.toFixed(1),classification:rateClass(r.rate,r.valid).txt,
-    disclaimer:'Educational prototype. Not a medical device. Not clinically validated.'
-  },null,2),'application/json'); };
+$('btnJson').onclick=()=>{ const r=State.results; if(!r) return; const R=(v,d)=>v==null||!isFinite(v)?null:+v.toFixed(d);
+  download('ddkscope_report.json',JSON.stringify({ tool:'DDKScope v'+C.VERSION, generated:new Date().toISOString(), source:State.sourceLabel, task:r.task,
+    duration_s:R(r.dur,2), valid:r.valid, confidence:r.quality.level, quality_notes:r.quality.reasons, syllables:r.N,
+    rate_syll_per_s:r.valid?R(r.rate,3):null, rate_ci95:r.rateCI?r.rateCI.map(v=>R(v,3)):null, mean_interval_ms:R(r.meanIsi*1000,1),
+    interval_cv_pct:R(r.cv,2), interval_cv_ci95:r.cvCI?r.cvCI.map(v=>R(v,1)):null, npvi:R(r.npvi,1), loudness_decrement_db:R(r.decrementDb,2), loudness_decrement_pct:R(r.decrementPct,1),
+    tempo_drift_pct:R(r.driftPct,1), rate_first_half:R(r.rateFirstHalf,2), rate_second_half:R(r.rateSecondHalf,2), speech_above_noise_db:R(r.snr,1),
+    smr_sequence_index:r.task==='smr'?R(r.tripletIndex,3):null, ignored:r.rejected, prominence_db:+$('prom').value,
+    simulation_truth:State.truth?{n:State.truth.n,rate:State.truth.rate,cv:State.truth.cv,decrement_db:State.truth.decrementDb}:undefined,
+    disclaimer:'Educational prototype. Not a medical device. Not clinically validated.' },null,2),'application/json'); };
 $('btnPng').onclick=()=>{ const a=document.createElement('a'); a.download='ddkscope_chart.png'; a.href=$('chart').toDataURL('image/png'); a.click(); };
 function download(name,text,mime){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
-$('taskMode').onchange=()=>{ if(State.results)renderResult(State.results); };
-$('sens').addEventListener('change',()=>{ if(State.audio)analyzeNow(); });
-
-$('btnReset').onclick=()=>{ stopRec(); State.audio=null; State.results=null;
-  $('btnAnalyze').disabled=true; $('resultBody').classList.add('hidden'); $('emptyResult').classList.remove('hidden');
-  $('mDur').textContent='duration: —'; $('mSr').textContent='sample rate: —'; $('mSrc').textContent='source: —'; $('recState').textContent='—';
-  const c=$('live').getContext('2d'); c.fillStyle='#0c1714'; c.fillRect(0,0,$('live').width,$('live').height); };
-let toastTimer=null;
-function toast(msg){ const el=$('toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2600); }
+$('btnReset').onclick=()=>{ stopRec(); State.audio=null; State.results=null; State.truth=null; $('btnAnalyze').disabled=true;
+  $('resultBody').classList.add('hidden'); $('emptyResult').classList.remove('hidden');
+  $('mDur').textContent='duration: —'; $('mSr').textContent='sample rate: —'; $('mSrc').textContent='source: —'; drawLive(); };
+let toastTimer=null; function toast(msg){ const el=$('toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2600); }
+drawLive();
 </script>
 </body>
 </html>

@@ -1,189 +1,143 @@
-# DDKScope — Quantitative Oral Diadochokinesis ("pa-ta-ka") Analyzer
+# DDKScope — quantitative oral diadochokinesis ("pa-ta-ka") from a microphone
 
-> An educational / research prototype that turns the subjective bedside
-> "say pa-ta-ka as fast as you can" speech test into objective,
-> confidence-gated metrics from a microphone recording.
+> An educational / research prototype that turns the bedside "say pa-ta-ka as fast as you can" test
+> into syllable rate, rhythm regularity and loudness decrement, each with an uncertainty.
 > **Not a medical device. Not for diagnosis or patient care.**
 
-DDKScope is the third tool in a small "quantify-the-subjective-bedside-test" family with
-**CapScope** (capillary refill time) and **PupilTrace** (pupillary light reflex). Same
-philosophy — extract a physiological signal, detect the event of interest, report clinically
-meaningful features with a confidence score — but a **new modality (audio)** and a **new kind of
-analysis (discrete event detection + rhythm)**.
+Part of a small set of tools that turn subjective bedside tests into measured numbers, with
+[PupilTrace](https://github.com/akhilan-workspace/pupiltrace) and
+[NerveSpeed](https://github.com/akhilan-workspace/nervespeed).
+
+**v2 (December 2026)** is a rewrite after a hard self-review: see [CRITIQUE.md](CRITIQUE.md) for every
+weakness found in v1.0 and how it was answered, and [validation/RESULTS.md](validation/RESULTS.md) for
+the evidence. Headline changes:
+
+- **New syllable detector:** speech-band (300–3400 Hz) energy in dB, prominence-based peak picking,
+  a voicing check that ignores clicks, coughs and breaths, a level gate against background talkers,
+  and onset timing. A single cough no longer wrecks the result.
+- **Realistic test signals:** a source-filter speech synthesiser (formant vowels, place-specific
+  /p/ /t/ /k/ bursts, aspiration, vowels that shorten at fast rates) in white, pink or babble noise,
+  with optional room reverberation, a cough or a mic click, and known syllable times.
+- **Independent check** on speech from eSpeak, a different synthesiser.
+- **New measures:** 95% intervals for rate and rhythm CV, nPVI, loudness decrement in dB (robust
+  Theil–Sen slope), first- versus second-half rate, and an experimental pa-ta-ka sequence index.
+- All signal processing moved into `core.js`, shared by the app and the validation scripts.
 
 ---
 
-## 1. The problem (and why it's a good, under-explored project)
+## 1. What DDK measures
 
-**Diadochokinesis (DDK)** — rapidly repeating **"pa-ta-ka"** (sequential motion rate, SMR) or a
-single syllable like **"pa-pa-pa"** (alternating motion rate, AMR) — is a standard test of
-**speech-motor control**. Speech-language pathologists and neurologists use it constantly because
-different disorders leave different fingerprints:
+Repeating **"pa-pa-pa"** (alternating motion rate, AMR) or **"pa-ta-ka"** (sequential motion rate, SMR)
+as fast and evenly as possible is a standard test of speech-motor control. A slow rate, an irregular
+rhythm, or loudness that fades across the run each point in a different direction (for example, an
+irregular rhythm in ataxic dysarthria, a fading loudness in hypokinetic dysarthria). Clinically it is
+usually scored by ear with a stopwatch. Automated DDK analysis exists (commercial software, Praat
+scripts, published neural-network detectors); this project's contribution is an open, browser-only
+pipeline with a published, adversarial validation.
 
-| Pattern | Suggests |
-|---|---|
-| **Slow** overall rate | many dysarthrias, weakness |
-| **Irregular** rhythm (uneven intervals) | **cerebellar ataxia** |
-| Progressive **amplitude decrement** | **hypokinetic** (e.g. parkinsonian) speech |
-| Steady fatigue / decline | neuromuscular (e.g. ALS) |
+## 2. Method
 
-But it's almost always scored **by ear with a stopwatch** — "about five per second, sounds a bit
-irregular." The *objective* measures that actually separate these patterns — **syllable rate,
-inter-syllable interval regularity, and amplitude decrement** — are well defined in the speech
-literature but are practically never available as a clean, self-contained tool. (Praat can do it,
-but it's academic desktop software.) That makes a browser-based DDK analyzer a genuinely
-**under-explored, tractable** project.
-
----
-
-## 2. The science behind it
-
-Each syllable is a burst of acoustic energy (a plosive release + a vowel). A DDK recording is
-therefore a train of energy bursts, and the clinically meaningful quantities are all properties of
-that train:
-
-```
-loudness
-   │      ╱╲    ╱╲    ╱╲    ╱╲    ╱╲      ← one bump per syllable
-   │     ╱  ╲  ╱  ╲  ╱  ╲  ╱  ╲  ╱  ╲
-   └─────●────●────●────●────●────●──────► time
-         └─ISI─┘                          ← inter-syllable interval
-```
-
-- **DDK rate** = syllables per second = `(N−1) / (t_last − t_first)`.
-- **Rhythm regularity** = coefficient of variation of the intervals, `CV = std(ISI)/mean(ISI)`.
-  Low CV = metronomic; high CV = ataxic.
-- **Amplitude decrement** = the downward trend in syllable loudness across the run (linear fit of
-  peak amplitude vs. syllable index) — the parkinsonian signature.
-- **Tempo drift** = the trend in the intervals themselves (speeding up / slowing down).
-
-### The signal pipeline
 ```
 audio (mic / file / simulation)
-        │  short-time RMS  → loudness envelope (20 ms window, 5 ms hop)
-        ▼
-adaptive peak picking  →  one peak per syllable
-   (threshold = max(2.2·median, sensitivity·peak),  85 ms refractory)
-        ▼
-rate · interval CV · amplitude-decrement fit · tempo-drift fit
-        ▼
-confidence (syllable count, voiced SNR) + classification
+  │ band-pass 300–3400 Hz → 20 ms RMS every 5 ms → 25 ms smoothing → dB
+  ▼
+candidate peaks: local maxima ≥ 6 dB above the noise floor (10th percentile)
+  │ prominence ≥ 6 dB (adjustable), non-maximum suppression within 70 ms
+  │ voicing: normalised autocorrelation 50–450 Hz ≥ 0.3 on a 40 ms window (vowels are voiced)
+  │ level: within 12 dB of the typical syllable (drops background talkers)
+  │ run: keep the longest regularly spaced run (drops a stray breath, cough or word)
+  ▼
+onset = where the energy rises through (peak − 6 dB) after the preceding valley
+  ▼
+rate = (N − 1)/(last onset − first onset) ;  interval CV ; nPVI ; tempo drift (Theil–Sen)
+loudness decrement = −(Theil–Sen slope of syllable level in dB) × (N − 1)
+95% intervals: bootstrap of the inter-onset intervals
+pa-ta-ka sequence index: burst spectral centroid (1–7 kHz) autocorrelation at lag 3 minus lags 1–2
 ```
 
-The **voiced signal-to-noise ratio** uses a *low-percentile* envelope value as the noise floor
-(not the median — at fast rates there is little silence between syllables, so the median sits well
-above the true floor).
+The sequence index exploits the fact that /p/, /t/ and /k/ bursts have different spectra (on eSpeak
+speech the centroids were about 2.0, 3.9 and 2.7 kHz); a repeating three-syllable pattern gives a
+high lag-3 correlation. It is experimental and not validated on real speech.
 
----
+## 3. Validation (summary)
 
-## 3. Running it
+`node validation/run.js` synthesises 288 recordings (6 speaking patterns × 6 recording conditions ×
+8 seeds) with known syllable times and runs the v1.0 detector (`validation/legacy_v1.js`, copied from
+tag `v1.0`) and v2 on identical audio.
 
-Pure client-side HTML/JS + the Web Audio API — **no build, no server, no dependencies.**
+| Condition | Syllable F1 v1 → v2 | Rate error v1 → v2 | Rhythm CV error v1 → v2 |
+|---|---|---|---|
+| Quiet room | 0.984 → 1.000 | 0.21% → 0.06% | 1.4 → 0.4 points |
+| People talking nearby (babble, 15 dB) | 0.984 → 1.000 | 0.17% → 0.05% | 1.6 → 0.4 |
+| Babble 10 dB + echoey room | 0.949 → 0.993 | 0.49% → 0.11% | 3.0 → 0.6 |
+| A cough after the run | 0.911 → 1.000 | 4.75% → 0.06% | 21.1 → 0.4 |
+| A mic click before the run | 0.964 → 1.000 | 3.40% → 0.06% | 12.7 → 0.4 |
 
-- **Easiest:** double-click `index.html` (runs from `file://`; upload + simulate work there).
-- **Or serve it** (needed for the microphone, which browsers block on `file://`):
-  ```bash
-  cd DDKScope
-  python3 -m http.server 4180
-  # open http://localhost:4180
-  ```
+Also: an 8 dB loudness decrement is recovered as 8.1 dB (median absolute error 0.4 dB); 40/40
+noise-only clips are reported invalid; the pa-ta-ka index is above 0.5 in 100% of pa-ta-ka recordings.
 
-### Three ways to feed it data
-1. **Simulate** — `Normal / Slow / Irregular (ataxic) / Decrementing` buttons synthesize a syllable
-   train (voiced bursts at a chosen rate, regularity, and decrement, plus noise) and run the *real*
-   envelope/peak pipeline on it. Best for understanding the metrics.
-2. **Record (mic)** — a ~6 s capture; say the syllables as fast and evenly as you can.
-3. **Upload** a `.wav` / `.mp3` / `.m4a` / `.webm` clip.
+`node validation/espeak_check.js` (after `npm install`) uses eSpeak speech instead: exact syllable
+counts rose from 11/30 (v1) to 23/30 (v2). The remaining misses are fluent "pataka" said as one word,
+where eSpeak reduces the unstressed "ka" until it merges into its neighbour with no energy dip; v2
+finds 13–14 of 21 syllables there. That is a real limitation (see §6). Full tables:
+[validation/RESULTS.md](validation/RESULTS.md).
 
-Pick the **task** (SMR "pa-ta-ka" vs AMR "pa-pa-pa"), nudge the **syllable-sensitivity** slider so
-the dots land on each beat, and read the rate, the rhythm strip, and the confidence. Export the
-**syllable CSV**, **report JSON**, or **chart PNG**.
+## 4. Running it
 
----
+Pure client-side HTML/JS + the Web Audio API, no build. Open `index.html` (upload and simulation work
+from `file://`); the microphone needs `https://` or localhost: `python3 -m http.server 4180`.
 
-## 4. Using it *as a student research project*
+1. **Record** about 5–7 s of repetitions, **upload** a clip, or **simulate** a speaker (choose the room,
+   SNR, echo and a cough to see how the detector copes).
+2. Pick the task (AMR or SMR). The default prominence suits most recordings.
+3. Read the rate with its interval, the rhythm strip, the loudness trend and the confidence notes.
+   Export a per-syllable CSV, a JSON report or the chart.
 
-**Research question.** *Can objective DDK metrics (rate, CV, decrement) separate speech-motor
-patterns more reliably than ear-and-stopwatch scoring?*
+Tests: `npm test` (unit tests) and `npm run validate` (the 288-recording check, about 15 s).
 
-**Hypotheses**
-- H1: Software rate agrees with manual syllable counting (the classic "count 20 syllables, time
-  them" method) — test agreement with **Bland–Altman**.
-- H2: Interval **CV** discriminates deliberately *regular* vs *irregular* productions better than
-  listener judgement.
-- H3: **Amplitude decrement** increases when a speaker is asked to "trail off," modelling
-  hypokinetic decline.
+## 5. Using it as a student research project
 
-**Ethical self-experiment protocol** (healthy volunteers; nothing invasive)
-- Record AMR and SMR at **comfortable** vs **maximum** rate; repeat 3× (built-in mean ± SD).
-- Deliberately produce **regular** vs **irregular** trains and **steady** vs **decrementing**
-  loudness to create a known range, then see whether the metrics recover it.
-- Vary mic distance / background noise to map out where confidence drops to Fair/Poor.
+- **Agreement:** compare v2's rate with hand counting from a spectrogram (Bland–Altman) on recordings of
+  healthy volunteers, AMR and SMR, comfortable and maximum rate, 3 repeats each.
+- **Known manipulations:** volunteers produce deliberately regular vs irregular trains and steady vs
+  fading loudness; test whether CV, nPVI and the decrement separate them.
+- **Robustness:** repeat with phone vs laptop microphones, distances and background noise, and record
+  where the confidence drops.
 
-**Analysis from the exported CSV/JSON**
-- **Bland–Altman** vs. manual counting; **test–retest** reproducibility.
-- ROC / threshold analysis: what CV best flags "irregular"?
-- Sensitivity to the sensitivity slider, task type, and recording conditions.
+## 6. Limitations
 
-**What to write up**: the speech-motor background, the envelope/peak-picking DSP, your agreement
-and reproducibility results, and the honest failure modes (§6).
+- **Validated only on synthetic speech** (our synthesiser and eSpeak). Real recordings with
+  hand-annotated syllable times are the necessary next step.
+- **Reduced syllables can merge.** Fluent or slurred speech, where a syllable loses its energy dip,
+  is undercounted (eSpeak "pataka": 13–14 of 21). This matters because slurring is part of what DDK
+  assesses. Asking speakers to articulate each syllable helps; a detector trained on annotated
+  recordings would be the proper fix.
+- **It detects syllable nuclei, not phonemes;** the sequence index is a rough check of the p-t-k
+  pattern, not a test of articulation accuracy.
+- **Reference ranges** depend on age, language and dialect; the "rough adult guide ≈ 5–7/s" is not a
+  threshold.
 
----
+## 7. Files
 
-## 5. Engineering notes (the non-obvious bits)
+- `index.html` — the app. `core.js` — synthesiser, detector and metrics (browser and Node).
+- `validation/run.js`, `validation/legacy_v1.js`, `validation/espeak_check.js`, `validation/RESULTS.md`.
+- `test/core.test.js` — unit tests. `CRITIQUE.md` — the self-review and responses.
 
-- **Peak picking with a refractory period.** A simple "above threshold" detector double-counts the
-  plosive burst and the vowel of one syllable. An 85 ms minimum-distance (refractory) rule, keeping
-  the louder peak within that window, gives one detection per syllable and caps the rate at a
-  physiologically sane ~11/s.
-- **Adaptive threshold.** `max(2.2·median, sensitivity·peak)` adapts to both quiet and loud
-  recordings; the slider exposes the `sensitivity·peak` term for tricky clips.
-- **Percentile noise floor for SNR.** Using the median as the floor underestimates SNR for fast
-  speech (little inter-syllable silence); a 10th-percentile floor reflects the true background.
-- **Confidence, not just a number.** Syllable count, voiced SNR, and interval sanity combine into
-  Good / Fair / Poor; a clip that's too short, too quiet, or has too few syllables is reported
-  *indeterminate* rather than given a fabricated rate.
-- **Verified against ground truth.** The simulator's known parameters are recovered by the analyzer
-  (Normal 6.6/s, Slow 3.4/s, Irregular CV ≈ 29%, Decrementing ≈ 43%), and pure noise is rejected.
+**About the v1.0 numbers.** Earlier descriptions quoted v1.0's simulator results (6.6/s and 3.4/s
+rates, rhythm CV 29%, amplitude decrement 43%). They are reproducible from tag `v1.0`. The rates and
+CV matched that simulator's truth; the 43% decrement was below its true ~53% and the detector missed
+2 of 30 syllables in that run (CRITIQUE.md, point 1).
 
----
+## 8. Reading (verify before citing)
 
-## 6. Limitations (be upfront about these)
-
-- **Microphone, distance, and room noise** change the envelope; loud rooms drop confidence.
-- **Reference ranges vary** with age, language, and dialect — the "typical 5–7/s" band is a rough
-  adult guide, not a diagnostic threshold.
-- **It detects syllable *nuclei*, not phonemes** — it does not verify the speaker actually said
-  "pa-ta-ka" correctly (place-of-articulation accuracy needs more than the energy envelope).
-- **Very fast or slurred speech** can merge syllables; the sensitivity slider helps but can't fully
-  resolve overlaps.
-- **Not validated** against clinical DDK norms or instrumented references. Results are illustrative.
-
-## 7. Possible extensions
-
-- **Per-consonant analysis** of "pa-ta-ka" (separate the labial/alveolar/velar bursts using spectral
-  centroid) to check sequencing accuracy, not just rate.
-- **Vowel-formant / voice-quality** add-ons (jitter, shimmer, HNR) for a fuller speech-motor panel.
-- **Spectral fatigue** tracking across a long sustained run for neuromuscular screening.
-- **Auto-calibrated** noise gating and onset (not peak) timing for finer interval precision.
-- Combine with **CapScope** and **PupilTrace** into one "objective bedside-signs" toolkit.
-
----
-
-## 8. Selected reading (verify before citing)
-
-- Fletcher SG. *Time-by-count measurement of diadochokinetic syllable rate.* J Speech Hear Res, 1972.
-- Kent RD, Kent JF, Rosenbek JC. *Maximum performance tests of speech production.* JSHD, 1987.
-- Speech-motor literature on AMR/SMR in ataxic vs hypokinetic dysarthria.
-
----
-
-### Files
-- `index.html` — the entire app (UI + envelope + syllable detection + charts + export).
+- Fletcher SG (1972). Time-by-count measurement of diadochokinetic syllable rate. J Speech Hear Res 15:763–770.
+- Kent RD, Kent JF, Rosenbek JC (1987). Maximum performance tests of speech production. J Speech Hear Disord 52:367–387.
+- Low EL, Grabe E, Nolan F (2000). Quantitative characterisations of speech rhythm. Language and Speech 43:377–401.
+- Sen PK (1968). Estimates of the regression coefficient based on Kendall's tau. J Am Stat Assoc 63:1379–1389.
 
 **Disclaimer:** DDKScope is for education and methods research only. It is not a medical device, has
 not been clinically validated, and must never be used to make decisions about a real person's health.
 
 ---
 
-Built by Akhilan S K (B.S. Medical Sciences and Engineering, IIT Madras). Part of a small set of tools that turn subjective bedside tests into measured numbers, alongside [PupilTrace](https://github.com/akhilan-workspace/pupiltrace), [DDKScope](https://github.com/akhilan-workspace/ddkscope) and [NerveSpeed](https://github.com/akhilan-workspace/nervespeed).
+Built by Akhilan S K (B.S. Medical Sciences and Engineering, IIT Madras).
