@@ -75,7 +75,7 @@ the `v1.0` branch) and v2 on identical audio.
 |---|---|---|---|
 | Quiet room | 0.984 → 1.000 | 0.21% → 0.06% | 1.4 → 0.4 points |
 | People talking nearby (babble, 15 dB) | 0.984 → 1.000 | 0.17% → 0.05% | 1.6 → 0.4 |
-| Babble 10 dB + echoey room | 0.949 → 0.993 | 0.49% → 0.11% | 3.0 → 0.6 |
+| Babble 10 dB + echoey room | 0.949 → 0.994 | 0.49% → 0.11% | 3.0 → 0.6 |
 | A cough after the run | 0.911 → 1.000 | 4.75% → 0.06% | 21.1 → 0.4 |
 | A mic click before the run | 0.964 → 1.000 | 3.40% → 0.06% | 12.7 → 0.4 |
 
