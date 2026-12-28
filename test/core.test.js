@@ -39,3 +39,11 @@ test('round 3: auto-gain, clipping and 8 kHz', () => {
   const rl = C.analyze(lo.x, 8000, { task: 'smr', boot: 100 });
   assert.ok(rl.valid && rl.tripletIndex > 0.5);
 });
+
+test('round 4: reduced syllables are recovered from their stop bursts, none added to ordinary speech', () => {
+  const sy = C.synthesize(Object.assign({}, C.SCENARIOS.smr, { reduceEvery: 3, reduceDb: 25, seed: 4 }));
+  const r = C.analyze(sy.x, sy.fs, { task: 'smr', boot: 100 });
+  assert.ok(r.N >= 25 && r.reducedN >= 7, 'N=' + r.N + ' reduced=' + r.reducedN);
+  const ok = C.synthesize(Object.assign({}, C.SCENARIOS.normal, { noise: 'babble', snrDb: 15, seed: 5 }));
+  assert.strictEqual(C.analyze(ok.x, ok.fs, { boot: 100 }).reducedN, 0);
+});

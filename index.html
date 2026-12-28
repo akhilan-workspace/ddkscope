@@ -294,7 +294,8 @@ function drawChart(r){ const cv=$('chart'),ctx=cv.getContext('2d'),W=cv.width,H=
   const lo=r.floor-6, hi=Math.max(...r.E)+3, Y=e=>y1-(Math.max(e,lo)-lo)/(hi-lo)*(y1-y0);
   ctx.strokeStyle='#138a63'; ctx.lineWidth=2; ctx.beginPath(); for(let i=0;i<r.E.length;i++){ const x=X(r.te[i]),y=Y(r.E[i]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke(); ctx.lineWidth=1;
   for(const p of r.peaks){ ctx.strokeStyle='rgba(123,79,214,.55)'; ctx.beginPath(); ctx.moveTo(X(p.onset),y0); ctx.lineTo(X(p.onset),y1); ctx.stroke();
-    ctx.fillStyle='#e0792f'; ctx.beginPath(); ctx.arc(X(p.t),Y(p.level),4,0,7); ctx.fill(); }
+    if(p.reduced){ ctx.strokeStyle='#e0792f'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(X(p.t),y1-14,4,0,7); ctx.stroke(); ctx.lineWidth=1; } // reduced syllable: stop burst only
+    else { ctx.fillStyle='#e0792f'; ctx.beginPath(); ctx.arc(X(p.t),Y(p.level),4,0,7); ctx.fill(); } }
   if(State.truth){ ctx.fillStyle='#16241f'; for(const t of State.truth.onsets) ctx.fillRect(X(t)-0.5,y1-6,1.5,6); }
   ctx.fillStyle='#8b988f'; ctx.font='11px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='top';
   for(let s=0;s<=T;s++){ const x=X(s); ctx.fillStyle='#eef3f0'; ctx.fillRect(x,y0,1,y1-y0); ctx.fillStyle='#8b988f'; ctx.fillText(s+'s',x,y1+5); } }
@@ -322,8 +323,8 @@ function renderSession(){ const box=$('sessionBox'),tb=$('sessBody'); if(!State.
   tb.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ State.session.splice(+b.dataset.del,1); renderSession(); });
   const rs=State.session.map(m=>m.rate); $('sessSum').innerHTML=`Mean rate <b>${C.mean(rs).toFixed(2)} syll/s</b>`+(rs.length>1?` ± ${C.sd(rs).toFixed(2)} (SD)`:'')+`, n=${rs.length}.`; }
 function escapeHtml(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-$('btnCsv').onclick=()=>{ const r=State.results; if(!r) return; let csv='syllable,onset_s,peak_s,level_db,prominence_db,voicing,interval_ms\n';
-  r.peaks.forEach((p,i)=>{ csv+=`${i+1},${p.onset.toFixed(4)},${p.t.toFixed(4)},${p.level.toFixed(2)},${p.prom.toFixed(2)},${p.voiced.toFixed(3)},${i>0?((p.onset-r.peaks[i-1].onset)*1000).toFixed(1):''}\n`; });
+$('btnCsv').onclick=()=>{ const r=State.results; if(!r) return; let csv='syllable,onset_s,peak_s,level_db,prominence_db,voicing,interval_ms,reduced\n';
+  r.peaks.forEach((p,i)=>{ csv+=`${i+1},${p.onset.toFixed(4)},${p.t.toFixed(4)},${isFinite(p.level)?p.level.toFixed(2):''},${isFinite(p.prom)?p.prom.toFixed(2):''},${isFinite(p.voiced)?p.voiced.toFixed(3):''},${i>0?((p.onset-r.peaks[i-1].onset)*1000).toFixed(1):''},${p.reduced?1:0}\n`; });
   download('ddkscope_syllables.csv',csv,'text/csv'); };
 $('btnJson').onclick=()=>{ const r=State.results; if(!r) return; const R=(v,d)=>v==null||!isFinite(v)?null:+v.toFixed(d);
   download('ddkscope_report.json',JSON.stringify({ tool:'DDKScope v'+C.VERSION, generated:new Date().toISOString(), source:State.sourceLabel, task:r.task,

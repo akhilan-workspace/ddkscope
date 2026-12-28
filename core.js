@@ -89,7 +89,7 @@
   }
   function synthesize(p) {
     const o = Object.assign({ rate: 6.5, n: 28, jitter: 0.05, decayDb: 0, drift: 0, task: 'amr', f0: 125, fs: 16000,
-      noise: 'white', snrDb: 30, t60: 0, transient: 'none', agc: 0, clipDb: 0, seed: 1 }, p);
+      noise: 'white', snrDb: 30, t60: 0, transient: 'none', agc: 0, clipDb: 0, reduceEvery: 0, reduceDb: 22, seed: 1 }, p);
     const rng = mulberry32(o.seed), fs = o.fs, isi0 = 1 / o.rate;
     const onsets = []; let t = 0.5;
     for (let k = 0; k < o.n; k++) { onsets.push(t); const isi = isi0 * (1 + o.drift * k / Math.max(1, o.n - 1)) * (1 + o.jitter * gauss(rng)); t += Math.max(0.07, isi); }
@@ -107,13 +107,15 @@
       const bf = chain(bn, fs, bspec);
       for (let j = 0; j < bf.length && on + j < len; j++) { const e = j < bN ? Math.exp(-j / (0.0025 * fs)) * 0.55 : 0.07 * Math.sin(Math.PI * (j - bN) / aN); sp[on + j] += lvl * e * bf[j] / (rms(bf) + 1e-9) * 0.25; }
       // vowel
-      const vStart = on + aN + bN, vDur = Math.min(0.62 * isi - vot, 0.2), vN = Math.max(Math.round(0.03 * fs), Math.round(vDur * fs));
+      // fluent speech: every n-th syllable keeps its stop burst but its vowel is cut short and much quieter
+      const red = o.reduceEvery > 0 && k % o.reduceEvery === o.reduceEvery - 1, vScale = red ? Math.pow(10, -o.reduceDb / 20) : 1;
+      const vStart = on + aN + bN, vDur = red ? 0.03 : Math.min(0.62 * isi - vot, 0.2), vN = Math.max(Math.round(0.03 * fs), Math.round(vDur * fs));
       const src = new Float32Array(vN); let ph = 0; const f0 = o.f0 * (1 - 0.12 * k / o.n);
       for (let j = 0; j < vN; j++) { ph += f0 * (1 + 0.01 * gauss(rng)) / fs; if (ph >= 1) { ph -= 1; src[j] = 1; } }
       const tilt = filt(src, biquad('lp', 900, 0.6, fs)); let v = new Float32Array(vN);
       for (let f = 0; f < 3; f++) { const r = resonator(tilt, FMT[f][0], FMT[f][1], fs); for (let j = 0; j < vN; j++) v[j] += r[j] * [1, 0.6, 0.25][f]; }
       const vr = rms(v) + 1e-9, att = Math.round(0.012 * fs), rel = Math.round(0.03 * fs);
-      for (let j = 0; j < vN && vStart + j < len; j++) { const e = j < att ? j / att : j > vN - rel ? Math.max(0, (vN - j) / rel) : 1; sp[vStart + j] += lvl * e * v[j] / vr * 0.3; }
+      for (let j = 0; j < vN && vStart + j < len; j++) { const e = j < att ? j / att : j > vN - rel ? Math.max(0, (vN - j) / rel) : 1; sp[vStart + j] += vScale * lvl * e * v[j] / vr * 0.3; }
     }
     let x = reverb(sp, fs, o.t60);
     // SNR against speech power over the active run
@@ -193,7 +195,40 @@
     if (pk.length >= 3) { const gaps = pk.slice(1).map((p, i) => p.onset - pk[i].onset), mg = median(gaps); let best = [0, 0], s = 0;
       for (let k = 1; k <= pk.length; k++) { if (k === pk.length || gaps[k - 1] > Math.max(2.0 * mg, 0.5)) { if (k - s > best[1] - best[0]) best = [s, k]; s = k; } }
       out.rejected.isolated = pk.length - (best[1] - best[0]); pk = pk.slice(best[0], best[1]); }
+    // reduced syllables: a stop release with no energy peak of its own, inside the run, away from every found syllable
+    out.added = 0;
+    if (pk.length >= 3 && o.bursts !== false) {
+      const B = stopBursts(x, fs), offs = [];
+      for (const b of B) { const p = pk.find(q => q.onset - b.t >= -0.04 && q.onset - b.t <= 0.06); if (p) offs.push(p.onset - b.t); }
+      const off = offs.length >= 3 ? median(offs) : 0.015, gaps = pk.slice(1).map((p, i) => p.onset - pk[i].onset), mg = median(gaps);
+      const lo = pk[0].onset, hi = pk[pk.length - 1].onset, add = []; // only between two found syllables, never at the ends
+      for (const b of B) { if (b.t < lo || b.t > hi) continue; if (pk.some(q => q.onset - b.t >= -0.04 && q.onset - b.t <= 0.06)) continue;
+        if (add.some(a => Math.abs(a.onset - (b.t + off)) < 0.05)) continue;
+        add.push({ t: b.t + off, onset: b.t + off, level: NaN, prom: NaN, voiced: NaN, reduced: true }); }
+      if (add.length) { pk = pk.concat(add).sort((a, b) => a.onset - b.onset); out.added = add.length; }
+    }
     out.peaks = pk; return out;
+  }
+
+  /**
+   * Stop-consonant releases: every DDK syllable starts with /p/, /t/ or /k/, whose release is a sharp rise of
+   * high-frequency energy out of a quiet closure. Used to recover syllables whose vowel is too reduced to form an
+   * energy peak (fluent "pataka" often shrinks "ka" to a burst and a breath).
+   */
+  function stopBursts(x, fs) {
+    const y = chain(x, fs, [['hp', 2000, 0.707]]), win = Math.round(0.006 * fs), hop = Math.round(0.002 * fs), n = Math.max(0, Math.floor((y.length - win) / hop) + 1);
+    const H = new Float64Array(n), te = new Float64Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; const st = i * hop; for (let j = 0; j < win; j++) s += y[st + j] * y[st + j]; H[i] = 10 * Math.log10(s / win + 1e-12); te[i] = (st + win / 2) / fs; }
+    const floorH = quantile(H, 0.1), back = Math.round(0.016 / 0.002), gapF = Math.round(0.004 / 0.002), out = [];
+    for (let i = back; i < n - 2; i++) {
+      let mn = Infinity; for (let j = i - back; j <= i - gapF; j++) mn = Math.min(mn, H[j]);
+      const jump = H[i] - mn;
+      if (jump >= 15 && mn <= floorH + 8 && H[i] >= H[i - 1] && H[i] >= H[i + 1] && H[i] > floorH + 12) {
+        if (out.length && te[i] - out[out.length - 1].t < 0.03) { if (jump > out[out.length - 1].jump) out[out.length - 1] = { t: te[i], jump }; }
+        else out.push({ t: te[i], jump });
+      }
+    }
+    return out;
   }
 
   /* ---------------- metrics ---------------- */
@@ -201,11 +236,12 @@
     const o = Object.assign({ task: 'amr', promDb: 6, seed: 7, boot: 1000 }, opts);
     const d = detect(x, fs, o), P = d.peaks, N = P.length, dur = x.length / fs;
     const r = { version: VERSION, dur, N, peaks: P, E: d.E, te: d.te, floor: d.floor, rejected: d.rejected, task: o.task };
-    r.snr = N ? median(P.map(p => p.level)) - d.floor : 0;
+    const full = P.filter(p => !p.reduced); r.reducedN = P.length - full.length;
+    r.snr = full.length ? median(full.map(p => p.level)) - d.floor : 0;
     if (N >= 3) {
       const on = P.map(p => p.onset), isis = on.slice(1).map((v, i) => v - on[i]); r.isis = isis;
       r.rate = (N - 1) / (on[N - 1] - on[0]); r.meanIsi = mean(isis); r.cv = sd(isis) / r.meanIsi * 100; r.npvi = npvi(isis);
-      const idx = P.map((_, i) => i), lv = P.map(p => p.level), slope = theilSen(idx, lv);
+      const idx = [], lv = []; P.forEach((p, i) => { if (!p.reduced) { idx.push(i); lv.push(p.level); } }); const slope = theilSen(idx, lv);
       r.decrementDb = -slope * (N - 1); r.decrementPct = (1 - Math.pow(10, -r.decrementDb / 20)) * 100;
       r.driftPct = isis.length >= 3 ? theilSen(isis.map((_, i) => i), isis) * (isis.length - 1) / r.meanIsi * 100 : 0;
       const h = Math.floor(N / 2); r.rateFirstHalf = h >= 2 ? (h - 1) / (on[h - 1] - on[0]) : NaN; r.rateSecondHalf = N - h >= 2 ? (N - h - 1) / (on[N - 1] - on[h]) : NaN;
@@ -246,6 +282,7 @@
     if (r.rateCI && r.rateCI[1] - r.rateCI[0] > 1.0) { reasons.push('wide interval on the rate'); lvl = worse(lvl, 'Fair'); }
     if (r.clipPct > 0.05) { reasons.push('the recording is clipped (' + r.clipPct.toFixed(2) + '% of samples flat at full scale): loud syllables are flattened, so the loudness decrement is unreliable; lower the input level'); lvl = worse(lvl, 'Fair'); }
     if (r.agcSuspected) { reasons.push('the background noise got ' + Math.abs(r.valleyRiseDb).toFixed(1) + ' dB ' + (r.valleyRiseDb > 0 ? 'louder' : 'quieter') + ' during the run, the sign of automatic gain control in the recorder; the loudness decrement cannot be trusted, so re-record with auto-gain off (rate and rhythm are unaffected)'); lvl = worse(lvl, 'Fair'); }
+    if (r.reducedN > 0) reasons.push(r.reducedN + ' reduced syllable(s) counted from the consonant burst alone (vowel too weak to form a peak; hollow dots), and left out of the loudness trend');
     if (r.rejected.isolated > 0) reasons.push(r.rejected.isolated + ' isolated sound(s) outside the repetition run were ignored');
     if (r.rejected.quiet > 0) reasons.push(r.rejected.quiet + ' much quieter sound(s) (background) were ignored');
     if (r.rejected.unvoiced > 0) reasons.push(r.rejected.unvoiced + ' unvoiced burst(s) (clicks, coughs, breaths) were ignored');
@@ -262,5 +299,5 @@
     return { tp, fp, fn, f1: prec + rec ? 2 * prec * rec / (prec + rec) : 0 };
   }
 
-  return { VERSION, SCENARIOS, mulberry32, mean, sd, median, quantile, theilSen, npvi, synthesize, detect, analyze, matchToTruth, frameEnergy, applyAgc, clipFraction };
+  return { VERSION, SCENARIOS, mulberry32, mean, sd, median, quantile, theilSen, npvi, synthesize, detect, analyze, matchToTruth, frameEnergy, applyAgc, clipFraction, stopBursts };
 });

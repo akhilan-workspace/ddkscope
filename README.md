@@ -76,10 +76,15 @@ the `v1.0` branch) and v2 on identical audio.
 Also: an 8 dB loudness decrement is recovered as 8.1 dB (median absolute error 0.4 dB); 40/40
 noise-only clips are reported invalid; the pa-ta-ka index is above 0.5 in 100% of pa-ta-ka recordings.
 
-`node validation/espeak_check.js` (after `npm install`) uses eSpeak speech instead: exact syllable
-counts rose from 11/30 (v1) to 23/30 (v2). The remaining misses are fluent "pataka" said as one word,
-where eSpeak reduces the unstressed "ka" until it merges into its neighbour with no energy dip; v2
-finds 13–14 of 21 syllables there. That is a real limitation (see §6).
+`node validation/espeak_check.js` (after `npm install`) uses eSpeak speech instead, now at 45, 30 and
+15 dB SNR: exact syllable counts are 17/45 for v1 and 35/45 for the current version. The remaining misses
+are fluent "pataka" said as one word, where eSpeak shrinks the unstressed "ka" to a near-whisper. Since
+round 4 the app counts a syllable from its consonant burst alone when the vowel is too weak (19–20 of 21
+in quiet audio at the two slower speeds), but once noise fills the pauses it still finds only 13–14 of 21.
+
+`node validation/round4.js`: with every third syllable reduced to a burst and a faint 30 ms vowel, the
+syllables found rise from 144/216 to 208/216 (rate error 32% → 0.2%) in quiet, fan and talker noise, with
+no wrong additions in 144 ordinary recordings; in a noisy echoey room 173/216.
 
 `node validation/round3.js` covers phone recordings. Automatic gain control shrinks a real 8 dB
 decrement to about 6 dB and invents a 4–5 dB one in steady speech; the app flags it in 90–100% of
@@ -115,7 +120,7 @@ Tests: `npm test` (unit tests) and `npm run validate` (the 288-recording check, 
 - **Validated only on synthetic speech** (our synthesiser and eSpeak). Real recordings with
   hand-annotated syllable times are the necessary next step.
 - **Reduced syllables can merge.** Fluent or slurred speech, where a syllable loses its energy dip,
-  is undercounted (eSpeak "pataka": 13–14 of 21). This matters because slurring is part of what DDK
+  is undercounted unless its consonant burst is clear; in noise eSpeak "pataka" still gives 13–14 of 21. This matters because slurring is part of what DDK
   assesses. Asking speakers to articulate each syllable helps; a detector trained on annotated
   recordings would be the proper fix.
 - **Loudness needs an honest microphone.** Phone voice recorders, messaging apps and iOS Safari

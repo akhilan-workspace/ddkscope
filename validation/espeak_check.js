@@ -15,7 +15,7 @@ const rng = C.mulberry32(42), g = () => { let u = 0, v = 0; while (!u) u = rng()
 function addNoise(x, snr) { let ps = 0, cnt = 0; for (const v of x) if (Math.abs(v) > 0.02) { ps += v * v; cnt++; } ps /= Math.max(1, cnt);
   const sdn = Math.sqrt(ps / Math.pow(10, snr / 10)), y = new Float32Array(x.length + 16000); for (let i = 0; i < y.length; i++) y[i] = (i >= 8000 && i - 8000 < x.length ? x[i - 8000] : 0) + sdn * g(); return y; }
 const rows = [];
-for (const [text, task, n] of [['pa ', 'amr', 20], ['ta ', 'amr', 20], ['ka ', 'amr', 20], ['pa ta ka ', 'smr', 7], ['pataka ', 'smr', 7]]) for (const speed of [220, 320, 420]) for (const snr of [30, 15]) {
+for (const [text, task, n] of [['pa ', 'amr', 20], ['ta ', 'amr', 20], ['ka ', 'amr', 20], ['pa ta ka ', 'smr', 7], ['pataka ', 'smr', 7]]) for (const speed of [220, 320, 420]) for (const snr of [45, 30, 15]) {
   const w = wav(m.speak(text.repeat(n).trim(), { rawdata: 'array', speed, wordgap: 0 })), x = addNoise(w.x, snr);
   const N = text.trim().split(' ')[0].length > 2 && !text.includes(' ta') ? n * 3 : (task === 'smr' ? n * 3 : n), r2 = C.analyze(x, w.fs, { task }), r1 = analyzeV1(x, w.fs);
   rows.push({ text: text.trim(), speed, snr, N, v2: r2.N, v2valid: r2.valid, v2rate: r2.rate, v1: r1.N, tri: r2.tripletIndex });

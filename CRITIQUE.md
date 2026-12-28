@@ -101,3 +101,18 @@ Numbers below are from `validation/RESULTS.md` (288 synthetic recordings, fixed 
 | 4 | Both phone problems are now part of the validation, with simulator checkboxes in the UI so anyone can see the effect. | `npm test` round-3 test; UI smoke test |
 
 Still open: the AGC check is blind in echoey rooms (the gaps hold echo, not noise) and weak with background talkers. A real fix needs recordings from actual phones with and without AGC.
+
+## Round 4 critique
+
+1. **The known failure was left as a limitation.** Fluent "pataka" lost a third of its syllables (eSpeak: 13–14 of 21), so rate came out about a third too low. That is exactly the speech style a clinician hears in fast, slurred DDK.
+2. **Detection used only loudness peaks.** Every DDK syllable starts with a stop consonant (/p/, /t/, /k/), whose release is a sharp burst of high-frequency energy out of silence. That cue was unused.
+3. **The eSpeak check had no quiet-room condition**, so it could not separate "the detector misses this" from "noise hides this".
+
+## Round 4 responses
+
+| # | Change | Evidence |
+|---|---|---|
+| 1, 2 | Added stop-burst detection (≥ 15 dB rise above 2 kHz out of a quiet closure). A burst with no syllable within −40 to +60 ms, lying between two found syllables, is counted as a reduced syllable. Reduced syllables count for rate and rhythm but are left out of the loudness trend, drawn as hollow dots, and marked in the CSV. The synthesiser gained `reduceEvery`/`reduceDb` to test this. | validation/round4.js: 144/216 → 208/216 syllables (rate error 32% → 0.2%) in quiet, fan and talker noise; 173/216 with noise plus echo; 0 wrong additions in 144 ordinary recordings; main validation and round 3 unchanged |
+| 3 | eSpeak check now includes 45 dB SNR. | Fluent "pataka": 14 → 19–20 of 21 in quiet at the two slower speeds; still 13–14 in noise and at the fastest speed |
+
+Still open: a reduced syllable at the very end of the run is not added, and a burst that is itself faint (as in eSpeak) is lost once noise fills the pauses.
