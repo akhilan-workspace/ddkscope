@@ -47,3 +47,11 @@ test('round 4: reduced syllables are recovered from their stop bursts, none adde
   const ok = C.synthesize(Object.assign({}, C.SCENARIOS.normal, { noise: 'babble', snrDb: 15, seed: 5 }));
   assert.strictEqual(C.analyze(ok.x, ok.fs, { boot: 100 }).reducedN, 0);
 });
+
+test('round 6: comparing two recordings finds a 1/s slowdown and not a null change', () => {
+  const A = C.analyze(C.synthesize(Object.assign({}, C.SCENARIOS.normal, { seed: 41 })).x, 16000, { boot: 50 });
+  const B = C.analyze(C.synthesize(Object.assign({}, C.SCENARIOS.normal, { seed: 42 })).x, 16000, { boot: 50 });
+  const S = C.analyze(C.synthesize(Object.assign({}, C.SCENARIOS.normal, { rate: 5.5, seed: 43 })).x, 16000, { boot: 50 });
+  assert.ok(!C.compareRecordings(A.isis, B.isis, { iters: 500 }).rateChanged);
+  const c = C.compareRecordings(A.isis, S.isis, { iters: 500 }); assert.ok(c.rateChanged && c.rateChange < -0.6, JSON.stringify(c));
+});

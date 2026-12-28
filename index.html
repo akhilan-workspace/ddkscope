@@ -129,7 +129,7 @@
           <label class="optc"><input type="checkbox" id="simClip"> clipped (too loud)</label>
           <label class="optc"><input type="checkbox" id="demoSeed" checked> seeded</label>
         </div>
-        <canvas id="live" width="900" height="64"></canvas>
+        <canvas id="live" width="900" height="64" role="img" aria-label="Live microphone level"></canvas>
         <div class="meta"><span class="chip" id="mDur">duration: —</span><span class="chip" id="mSr">sample rate: —</span><span class="chip" id="mSrc">source: —</span></div>
       </div>
 
@@ -167,11 +167,11 @@
           <div class="metric"><div class="k">1st → 2nd half rate</div><div class="v" id="mHalves">—</div></div>
           <div class="metric"><div class="k">pa-ta-ka sequence</div><div class="v" id="mTri">—</div></div>
         </div>
-        <canvas id="chart" class="chart" width="900" height="300"></canvas>
+        <canvas id="chart" class="chart" width="900" height="300" role="img" aria-label="Waveform and speech-band energy with the detected syllables marked; the numbers are in the result text"></canvas>
         <div class="legend"><span><i style="background:#cbd6df"></i>waveform</span><span><i style="background:#138a63"></i>speech-band energy (dB)</span>
           <span><i style="background:#e0792f;height:9px;width:9px;border-radius:50%"></i>syllable peak</span><span><i style="background:#7b4fd6"></i>onset</span></div>
         <div class="clabel">Rhythm: interval before each syllable (flat and even = regular):</div>
-        <canvas id="rhythm" class="chart" width="900" height="150"></canvas>
+        <canvas id="rhythm" class="chart" width="900" height="150" role="img" aria-label="Interval before each syllable; the rhythm figures are in the result text"></canvas>
         <div class="interp" id="interp"></div>
         <div class="export-row">
           <button class="btn sm" id="btnCsv">⬇ Syllables CSV</button>
@@ -183,6 +183,12 @@
           <h3>Measurement session</h3>
           <table class="sess"><thead><tr><th>#</th><th>Task</th><th>Source</th><th class="num">Rate</th><th class="num">CV%</th><th class="num">Dec dB</th><th>Conf.</th><th></th></tr></thead><tbody id="sessBody"></tbody></table>
           <div class="sess-sum" id="sessSum"></div>
+          <div class="compare hidden" id="cmpBox" style="margin-top:10px">
+            <b>Compare two recordings</b> (e.g. two days, or before and after therapy):
+            <label class="optc">first <select id="cmpA" aria-label="First recording"></select></label>
+            <label class="optc">second <select id="cmpB" aria-label="Second recording"></select></label>
+            <div id="cmpOut" class="sess-sum" style="margin-top:6px"></div>
+          </div>
           <button class="btn sm" id="btnClearSess" style="margin-top:8px">Clear session</button>
         </div>
       </div>
@@ -315,12 +321,27 @@ function drawLive(){ const cv=$('live'),ctx=cv.getContext('2d'),W=cv.width,H=cv.
 
 /* ---------- session + export ---------- */
 $('btnSave').onclick=()=>{ const r=State.results; if(!r||!r.valid){ toast('Only valid measurements can be saved.'); return; }
-  State.session.push({task:r.task.toUpperCase(),src:State.sourceLabel,rate:r.rate,cv:r.cv,dec:r.decrementDb,conf:r.quality.level}); renderSession(); toast('Measurement saved.'); };
+  State.session.push({task:r.task.toUpperCase(),src:State.sourceLabel,rate:r.rate,cv:r.cv,dec:r.decrementDb,conf:r.quality.level,isis:r.isis.slice()}); renderSession(); toast('Measurement saved.'); };
 $('btnClearSess').onclick=()=>{ State.session=[]; renderSession(); };
+// compare two saved recordings: change in rate and rhythm with bootstrap 95% intervals
+function renderCompare(){ const box=$('cmpBox'), S=State.session; if(S.length<2){ box.classList.add('hidden'); return; } box.classList.remove('hidden');
+  const fresh=State.cmpN!==S.length; State.cmpN=S.length; // a new or removed measurement resets the choice to the latest two
+  for(const [id,def] of [['cmpA',S.length-2],['cmpB',S.length-1]]){ const sel=$(id), keep=!fresh&&sel.value!==''&&+sel.value<S.length?+sel.value:def;
+    sel.innerHTML=S.map((m,i)=>`<option value="${i}">#${i+1} ${m.task} ${escapeHtml(m.src)}</option>`).join(''); sel.value=keep; }
+  const a=S[+$('cmpA').value], b=S[+$('cmpB').value], out=$('cmpOut');
+  if(a===b){ out.textContent='Pick two different recordings.'; return; }
+  if(a.task!==b.task){ out.textContent='These recordings are different tasks (pa-pa-pa vs pa-ta-ka), so their rates are not comparable.'; return; }
+  const c=C.compareRecordings(a.isis,b.isis,{iters:2000}); if(!c){ out.textContent='Each recording needs at least 6 syllables.'; return; }
+  const sg=(v,d)=>(v>0?'+':v<0?'\u2212':'')+Math.abs(v).toFixed(d);
+  out.innerHTML=`Rate changed by <b>${sg(c.rateChange,2)}/s</b> (95% CI ${sg(c.rateCI[0],2)} to ${sg(c.rateCI[1],2)})`+(c.rateChanged?', a real change. ':', within the noise. ')+
+    `Rhythm CV changed by <b>${sg(c.cvChange,1)} points</b> (95% CI ${sg(c.cvCI[0],1)} to ${sg(c.cvCI[1],1)})`+(c.cvChanged?', a real change. ':', within the noise. ')+
+    `These recordings could detect a rate change of about ${c.minRateChange.toFixed(2)}/s or more. Same microphone, room and distance both times, please.`; }
+$('cmpA').onchange=$('cmpB').onchange=renderCompare;
 function renderSession(){ const box=$('sessionBox'),tb=$('sessBody'); if(!State.session.length){ box.classList.add('hidden'); return; } box.classList.remove('hidden');
   tb.innerHTML=State.session.map((m,i)=>`<tr><td>${i+1}</td><td>${m.task}</td><td>${escapeHtml(m.src)}</td><td class="num">${m.rate.toFixed(2)}</td><td class="num">${f(m.cv,0)}</td><td class="num">${f(m.dec)}</td><td>${m.conf}</td>
     <td><button class="btn sm" data-del="${i}" style="padding:2px 7px">✕</button></td></tr>`).join('');
   tb.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ State.session.splice(+b.dataset.del,1); renderSession(); });
+  renderCompare();
   const rs=State.session.map(m=>m.rate); $('sessSum').innerHTML=`Mean rate <b>${C.mean(rs).toFixed(2)} syll/s</b>`+(rs.length>1?` ± ${C.sd(rs).toFixed(2)} (SD)`:'')+`, n=${rs.length}.`; }
 function escapeHtml(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 $('btnCsv').onclick=()=>{ const r=State.results; if(!r) return; let csv='syllable,onset_s,peak_s,level_db,prominence_db,voicing,interval_ms,reduced\n';

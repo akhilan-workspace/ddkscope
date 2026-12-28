@@ -92,6 +92,10 @@ in quiet audio at the two slower speeds), but once noise fills the pauses it sti
 syllables found rise from 144/216 to 208/216 (rate error 32% → 0.2%) in quiet, fan and talker noise, with
 no wrong additions in 144 ordinary recordings; in a noisy echoey room 173/216.
 
+`node validation/compare.js`: comparing two saved recordings (e.g. two days) gives the change in rate and
+rhythm with 95% intervals; with no real change it flags one 4–7% of the time, and it found a 0.5/s slowdown in
+every one of 150 simulated pairs.
+
 `node validation/round3.js` covers phone recordings. Automatic gain control shrinks a real 8 dB
 decrement to about 6 dB and invents a 4–5 dB one in steady speech; the app flags it in 90–100% of
 recordings with steady background noise (about half with talkers nearby), with 1 false alarm in 144

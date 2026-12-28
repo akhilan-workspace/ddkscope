@@ -116,3 +116,15 @@ Still open: the AGC check is blind in echoey rooms (the gaps hold echo, not nois
 | 3 | eSpeak check now includes 45 dB SNR. | Fluent "pataka": 14 → 19–20 of 21 in quiet at the two slower speeds; still 13–14 in noise and at the fastest speed |
 
 Still open: a reduced syllable at the very end of the run is not added, and a burst that is itself faint (as in eSpeak) is lost once noise fills the pauses.
+
+## Round 6 critique
+
+1. **No way to compare two recordings.** Tracking a person over days, or before and after therapy, is the main research use, and the app showed single recordings only.
+2. **Charts had no text alternative** for screen readers.
+
+## Round 6 responses
+
+| # | Change | Evidence (`validation/compare.js`, 150 pairs per row, fan noise at 25 dB) |
+|---|---|---|
+| 1 | `compareRecordings`: change in syllable rate and in rhythm CV between two saved recordings, each with a bootstrap 95% interval over the intervals between syllables, and the smallest rate change those recordings could detect. The app refuses to compare pa-pa-pa with pa-ta-ka. | No real change: rate false alarms 4–7%, rhythm 4–5%, also for decrementing and irregular speech. A 0.5/s slowdown and a 1/s slowdown were found in 100% of pairs; a CV change from 5% to 15% in 100%. Rate interval coverage 93–96% |
+| 2 | Charts have `role="img"` with a description. | Scorecard accessibility check passes |

@@ -299,5 +299,19 @@
     return { tp, fp, fn, f1: prec + rec ? 2 * prec * rec / (prec + rec) : 0 };
   }
 
-  return { VERSION, SCENARIOS, mulberry32, mean, sd, median, quantile, theilSen, npvi, synthesize, detect, analyze, matchToTruth, frameEnergy, applyAgc, clipFraction, stopBursts };
+  /**
+   * Compare two recordings of the same person (e.g. two days, or before and after a treatment): change in
+   * syllable rate and in rhythm CV (B − A), each with a percentile bootstrap 95% interval from resampled intervals.
+   */
+  function compareRecordings(isisA, isisB, opts) {
+    const o = Object.assign({ iters: 2000, seed: 23 }, opts); if (!(isisA && isisB && isisA.length >= 5 && isisB.length >= 5)) return null;
+    const rng = mulberry32(o.seed), rate = v => 1 / mean(v), cv = v => sd(v) / mean(v) * 100, dr = [], dc = [];
+    const rs = v => v.map(() => v[(rng() * v.length) | 0]);
+    for (let b = 0; b < o.iters; b++) { const a = rs(isisA), c = rs(isisB); dr.push(rate(c) - rate(a)); dc.push(cv(c) - cv(a)); }
+    const ci = x => [quantile(x, 0.025), quantile(x, 0.975)], rCI = ci(dr), cCI = ci(dc);
+    return { rateA: rate(isisA), rateB: rate(isisB), rateChange: rate(isisB) - rate(isisA), rateCI: rCI, rateChanged: rCI[0] > 0 || rCI[1] < 0,
+      cvChange: cv(isisB) - cv(isisA), cvCI: cCI, cvChanged: cCI[0] > 0 || cCI[1] < 0, minRateChange: 2.8 * (rCI[1] - rCI[0]) / 3.92 };
+  }
+
+  return { VERSION, SCENARIOS, compareRecordings, mulberry32, mean, sd, median, quantile, theilSen, npvi, synthesize, detect, analyze, matchToTruth, frameEnergy, applyAgc, clipFraction, stopBursts };
 });
