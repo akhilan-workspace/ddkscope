@@ -89,13 +89,14 @@
   }
   function synthesize(p) {
     const o = Object.assign({ rate: 6.5, n: 28, jitter: 0.05, decayDb: 0, drift: 0, task: 'amr', f0: 125, fs: 16000,
-      noise: 'white', snrDb: 30, t60: 0, transient: 'none', agc: 0, clipDb: 0, reduceEvery: 0, reduceDb: 22, humDb: null, humHz: 50, seed: 1 }, p);
+      noise: 'white', snrDb: 30, t60: 0, transient: 'none', agc: 0, clipDb: 0, reduceEvery: 0, reduceDb: 22, humDb: null, humHz: 50, formantScale: 1, seed: 1 }, p);
     const rng = mulberry32(o.seed), fs = o.fs, isi0 = 1 / o.rate;
     const onsets = []; let t = 0.5;
     for (let k = 0; k < o.n; k++) { onsets.push(t); const isi = isi0 * (1 + o.drift * k / Math.max(1, o.n - 1)) * (1 + o.jitter * gauss(rng)); t += Math.max(0.07, isi); }
     const tailPad = 0.9, len = Math.round((t + tailPad) * fs), sp = new Float32Array(len);
     const places = [];
-    const FMT = [[730, 90], [1090, 110], [2440, 170]];
+    // vowel formants; children's shorter vocal tracts put them about 1.2–1.35× higher (formantScale)
+    const FMT = [[730, 90], [1090, 110], [2440, 170]].map(([f, b]) => [f * o.formantScale, b * o.formantScale]);
     for (let k = 0; k < o.n; k++) {
       const place = o.task === 'smr' ? ['p', 't', 'k'][k % 3] : 'p'; places.push(place);
       const lvl = Math.pow(10, (-o.decayDb * k / Math.max(1, o.n - 1) + 0.8 * gauss(rng)) / 20);
@@ -285,7 +286,12 @@
     const th = 0.995 * mx; let c = 0, run = 0; for (let i = 0; i <= x.length; i++) { if (i < x.length && Math.abs(x[i]) >= th) run++; else { if (run >= 3) c += run; run = 0; } } return c / x.length; }
   const RANK = { Good: 0, Fair: 1, Poor: 2 }, worse = (a, b) => RANK[b] > RANK[a] ? b : a;
   function score(r) {
-    if (!r.valid) return { level: 'Poor', reasons: ['too few clear syllables, or the speech is too close to the background level'] };
+    if (!r.valid) { const why = [];
+      if (r.N < 6) why.push('fewer than 6 clear syllables were found');
+      if (!(r.snr >= 12)) why.push('the speech is only ' + (Number.isFinite(r.snr) ? r.snr.toFixed(0) : '0') + ' dB above the background (12 dB needed)');
+      if (r.rate >= 12) why.push('the peaks come ' + r.rate.toFixed(1) + ' times a second, faster than anyone can repeat a syllable (about 10 at most), so they are probably not syllables: a buzz, a rattle or a vibration');
+      if (!why.length) why.push('too few clear syllables, or the speech is too close to the background level');
+      return { level: 'Poor', reasons: why }; }
     let lvl = 'Good'; const reasons = [];
     if (r.N < 12) { reasons.push('few syllables: record 5–6 s of continuous repetitions for a stable rate'); lvl = worse(lvl, 'Fair'); }
     if (r.snr < 15) { reasons.push('speech only ' + r.snr.toFixed(0) + ' dB above the background: move closer to the mic or find a quieter room'); lvl = worse(lvl, 'Fair'); }

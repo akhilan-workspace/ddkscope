@@ -140,6 +140,8 @@
         <h2><span class="step">2</span> Task &amp; analysis</h2>
         <label class="opt">Task:
           <select id="taskMode"><option value="amr">AMR: "pa-pa-pa" (one syllable)</option><option value="smr">SMR: "pa-ta-ka" (sequence)</option></select></label>
+        <label class="opt">Speaker:
+          <select id="speaker"><option value="adult">adult</option><option value="child">child (under about 15)</option></select></label>
         <label class="opt">Minimum syllable prominence:
           <input type="range" id="prom" min="3" max="12" value="6" style="flex:1;min-width:120px"><span class="chip" id="promV">6 dB</span></label>
         <p class="lead" style="margin-top:6px">Lower it if quiet syllables are missed; raise it if noise is counted. The default suits most recordings.</p>
@@ -266,7 +268,10 @@ function analyzeNow(){ if(!State.audio){ toast('Nothing to analyze.'); return; }
   if(State.audio.fs<16000) State.results.quality.reasons.push('low sample rate ('+State.audio.fs+' Hz, phone quality): rate and rhythm are fine; the pa-ta-ka check uses only 1–'+Math.round(State.audio.fs*0.45/1000)+' kHz');
   renderResult(State.results); }
 $('taskMode').onchange=()=>{ if(State.audio) analyzeNow(); };
+// children repeat syllables more slowly and speed up with age, so the adult guide does not apply to them
+$('speaker').onchange=()=>{ if(State.results) renderResult(State.results); };
 function rateClass(r){ if(!r.valid) return {cls:'v-none',txt:'indeterminate'};
+  if($('speaker').value==='child') return {cls:'v-none',txt:'compare with age norms (children are slower)'};
   return r.rate<4?{cls:'v-warn',txt:'below the rough adult guide'}:{cls:'v-good',txt:'in or above the rough adult guide'}; }
 function regText(cv){ if(cv==null||!isFinite(cv)) return ''; return cv<12?'regular':cv<20?'mildly irregular':'irregular'; }
 const CONFCLS={Good:'v-good',Fair:'v-warn',Poor:'v-bad'}, f=(v,d=1)=>v==null||!isFinite(v)?'—':v.toFixed(d);
@@ -292,7 +297,7 @@ function renderResult(r){ $('emptyResult').classList.add('hidden'); $('resultBod
     `Loudness changes by <b>${r.decrementDb>0?'−':'+'}${Math.abs(r.decrementDb).toFixed(1)} dB</b> across the run`+(r.agcSuspected||r.clipPct>0.05?' (not trustworthy in this recording, see notes)':r.decrementDb>3?' (a clear decrement)':'')+'.'+
     (r.task==='smr'?` The pa-ta-ka sequence index is ${f(r.tripletIndex,2)}${r.tripletIndex>0.5?', consistent with a repeating three-syllable pattern':', so the three-syllable pattern is not clear (experimental measure)'}.`:'')+
     (r.quality.reasons.length?'<div style="margin-top:6px">Notes:'+reasonsHTML(r.quality.reasons)+'</div>':'')+
-    `<div style="margin-top:6px"><i>Rough adult guide ≈ 5–7 syllables/s, with pa-ta-ka usually a little slower than pa-pa-pa. Norms depend on age, language and dialect; this is not a clinical assessment.</i></div>`+truthHTML(r); }
+    `<div style="margin-top:6px"><i>${$('speaker').value==='child'?'Children repeat syllables more slowly than adults and speed up through childhood, so compare with published norms for the child’s age and language; the adult guide does not apply.':'Rough adult guide ≈ 5–7 syllables/s, with pa-ta-ka usually a little slower than pa-pa-pa.'} Norms depend on age, language and dialect; this is not a clinical assessment.</i></div>`+truthHTML(r); }
 function truthHTML(r){ const t=State.truth; if(!t) return ''; const m=C.matchToTruth(r.peaks.map(p=>p.onset),t.onsets);
   return `<div class="truth">Simulation truth: ${t.n} syllables, rate ${t.rate.toFixed(2)}/s, interval CV ${t.cv.toFixed(1)}%, decrement ${t.decrementDb} dB. Detection: ${m.tp} correct, ${m.fp} extra, ${m.fn} missed.</div>`; }
 function reasonsHTML(rs){ return '<ul>'+rs.map(x=>'<li>'+x+'</li>').join('')+'</ul>'; }

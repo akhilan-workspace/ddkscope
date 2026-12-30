@@ -144,3 +144,17 @@ Still open: a reduced syllable at the very end of the run is not added, and a bu
 | 3 | The burst-to-onset gap now uses each syllable's own first burst. | validation/round4.js; 0 wrong additions in 144 ordinary recordings |
 
 All earlier checks are unchanged (main validation, round 3, round 4, comparison, `npm test`). `validation/_results.js` now replaces a round's section in RESULTS.md instead of appending a duplicate.
+
+## Round 8 critique
+
+1. **Children were never tested.** DDK is widely used with children, whose voices have a higher pitch (about 250–350 Hz) and formants about 1.2–1.35 times higher. A pitch harmonic close to a formant, or a formant pushed above the analysis band, could change the syllable envelope.
+2. **The app judged children against the adult guide.** A healthy 6-year-old repeats syllables more slowly than an adult, so "below the rough adult guide" would mislabel a typical child.
+3. **Very fast speech was untested, and its rejection message was wrong.** Rates above 8/s were not checked, and a recording rejected for an impossible rate (12/s or more) was told "too few clear syllables, or the speech is too close to the background", which points the person at the wrong problem.
+
+## Round 8 responses
+
+| # | Change | Evidence |
+|---|---|---|
+| 1 | Synthesiser gained `formantScale`; children at three ages tested in fan noise and in a noisy echoey room. No detector change was needed. | validation/round8.js: syllable F1 1.000 in all 12 child rows, rate error below 0.1%, all valid; the 8 dB decrement reads 7.4–8.7 dB; the pa-ta-ka index is unchanged (1.45–1.49) |
+| 2 | A "Speaker: adult / child" choice. For a child the app gives no adult verdict and says to compare with published norms for the child's age and language. | UI; scorecard |
+| 3 | Rates of 8–11/s tested; a failed recording now gets each specific reason (fewer than 6 syllables; speech too close to the background, with its level; peaks too fast to be syllables). | validation/round8.js: F1 1.000 at 8–11/s; peaks at 13/s rejected with the "too fast" reason in 8 of 8 |

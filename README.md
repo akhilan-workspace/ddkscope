@@ -96,6 +96,9 @@ no wrong additions in 144 ordinary recordings; in a noisy echoey room 173/216.
 speech, leaves syllable F1 at 1.000 and the decrement within 0.2 dB, and hum without speech never passed as a
 valid recording (0 of 48).
 
+`node validation/round8.js`: children's voices (pitch 250–350 Hz, formants 1.2–1.35× higher) and adult rates up to
+11/s give syllable F1 1.000 and rate error below 0.1%. For a child the app gives no adult verdict.
+
 `node validation/compare.js`: comparing two saved recordings (e.g. two days) gives the change in rate and
 rhythm with 95% intervals; with no real change it flags one 4–7% of the time, and it found a 0.5/s slowdown in
 every one of 150 simulated pairs.
