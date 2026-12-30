@@ -128,3 +128,19 @@ Still open: a reduced syllable at the very end of the run is not added, and a bu
 |---|---|---|
 | 1 | `compareRecordings`: change in syllable rate and in rhythm CV between two saved recordings, each with a bootstrap 95% interval over the intervals between syllables, and the smallest rate change those recordings could detect. The app refuses to compare pa-pa-pa with pa-ta-ka. | No real change: rate false alarms 4–7%, rhythm 4–5%, also for decrementing and irregular speech. A 0.5/s slowdown and a 1/s slowdown were found in 100% of pairs; a CV change from 5% to 15% in 100%. Rate interval coverage 93–96% |
 | 2 | Charts have `role="img"` with a description. | Scorecard accessibility check passes |
+
+## Round 7 critique
+
+1. **Mains hum was never tested.** Rooms with ceiling fans, tube lights and cheap phone chargers add a steady 50 Hz buzz with harmonics up to about 400 Hz. Voiced speech is also periodic, so hum could look like a vowel, fake a syllable rhythm, or make a noise-only recording pass the validity check.
+2. **A reduced last syllable was always dropped** (round 4 left it open), so a fluent "pa-ta-ka" ending on a whispered "ka" lost one syllable.
+3. **A quiet bug in burst recovery.** The typical gap from a consonant burst to the syllable's measured onset was taken from every burst near a syllable, including a second, later burst inside the same syllable, so the estimate was biased and recovered syllables were sometimes placed in the wrong spot.
+
+## Round 7 responses
+
+| # | Change | Evidence |
+|---|---|---|
+| 1 | Synthesiser gained `humDb`/`humHz` (50 Hz with 8 harmonics), and the simulator has a "50 Hz mains hum" checkbox. No detector change was needed. | validation/round7.js: with hum as loud as the speech, syllable F1 stays 1.000, rate error below 0.1% and the 8 dB decrement reads 7.9 dB. Hum alone, or under desk taps at 6/s, gave a valid result in 0 of 48 recordings. The analysis band starts at 300 Hz and hum is steady, so it forms no syllable-like peaks. |
+| 2 | A burst one regular step after the last syllable (0.75–1.35 intervals) is now added when a real closure dip comes before it and the speech-band energy rises at least 8 dB after it. | Reduced syllables found rise from 208 to 212 of 216 in quiet and fan noise. A first version that checked energy alone added a false 21st syllable to four eSpeak recordings (the fading tail of the last vowel); requiring the closure dip removed all four, and eSpeak counts are back to 35/45. |
+| 3 | The burst-to-onset gap now uses each syllable's own first burst. | validation/round4.js; 0 wrong additions in 144 ordinary recordings |
+
+All earlier checks are unchanged (main validation, round 3, round 4, comparison, `npm test`). `validation/_results.js` now replaces a round's section in RESULTS.md instead of appending a duplicate.

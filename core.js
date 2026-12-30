@@ -89,7 +89,7 @@
   }
   function synthesize(p) {
     const o = Object.assign({ rate: 6.5, n: 28, jitter: 0.05, decayDb: 0, drift: 0, task: 'amr', f0: 125, fs: 16000,
-      noise: 'white', snrDb: 30, t60: 0, transient: 'none', agc: 0, clipDb: 0, reduceEvery: 0, reduceDb: 22, seed: 1 }, p);
+      noise: 'white', snrDb: 30, t60: 0, transient: 'none', agc: 0, clipDb: 0, reduceEvery: 0, reduceDb: 22, humDb: null, humHz: 50, seed: 1 }, p);
     const rng = mulberry32(o.seed), fs = o.fs, isi0 = 1 / o.rate;
     const onsets = []; let t = 0.5;
     for (let k = 0; k < o.n; k++) { onsets.push(t); const isi = isi0 * (1 + o.drift * k / Math.max(1, o.n - 1)) * (1 + o.jitter * gauss(rng)); t += Math.max(0.07, isi); }
@@ -122,6 +122,10 @@
     const a = Math.round(onsets[0] * fs), b = Math.min(len, Math.round((onsets[o.n - 1] + isi0) * fs));
     const ps = rms(x.subarray(a, b)), nz = noiseOf(o.noise, len, fs, rng), pn = rms(nz) + 1e-12, g = ps / pn * Math.pow(10, -o.snrDb / 20);
     for (let i = 0; i < len; i++) x[i] += g * nz[i];
+    // mains hum (50 Hz in India and Europe, 60 Hz in the Americas) with buzzy harmonics, humDb relative to the speech
+    if (o.humDb != null) { const gh = ps * Math.pow(10, o.humDb / 20), ph = rng() * 6.283; let hr = 0; const H = [1, 0.7, 0.5, 0.35, 0.25, 0.18, 0.12, 0.08];
+      for (const v of H) hr += v * v; hr = Math.sqrt(hr / 2);
+      for (let i = 0; i < len; i++) { let v = 0; for (let k = 0; k < H.length; k++) v += H[k] * Math.sin(2 * Math.PI * o.humHz * (k + 1) * i / fs + ph * (k + 1)); x[i] += gh * v / hr; } }
     let peakSp = 0; for (let i = a; i < b; i++) peakSp = Math.max(peakSp, Math.abs(x[i]));
     if (o.transient === 'cough') { const c0 = Math.round((t + 0.25) * fs), cN = Math.round(0.25 * fs), c = new Float32Array(cN); for (let j = 0; j < cN; j++) c[j] = gauss(rng);
       const cf = chain(c, fs, [['hp', 300, 0.7], ['lp', 3500, 0.7]]), cr = rms(cf) + 1e-9;
@@ -199,10 +203,17 @@
     out.added = 0;
     if (pk.length >= 3 && o.bursts !== false) {
       const B = stopBursts(x, fs), offs = [];
-      for (const b of B) { const p = pk.find(q => q.onset - b.t >= -0.04 && q.onset - b.t <= 0.06); if (p) offs.push(p.onset - b.t); }
+      // typical gap from a syllable's own release (its first burst) to its measured onset
+      for (const q of pk) { const b = B.find(b => q.onset - b.t >= -0.04 && q.onset - b.t <= 0.06); if (b) offs.push(q.onset - b.t); }
       const off = offs.length >= 3 ? median(offs) : 0.015, gaps = pk.slice(1).map((p, i) => p.onset - pk[i].onset), mg = median(gaps);
-      const lo = pk[0].onset, hi = pk[pk.length - 1].onset, add = []; // only between two found syllables, never at the ends
-      for (const b of B) { if (b.t < lo || b.t > hi) continue; if (pk.some(q => q.onset - b.t >= -0.04 && q.onset - b.t <= 0.06)) continue;
+      const lo = pk[0].onset, last = pk[pk.length - 1].onset, add = [];
+      // between two found syllables; or one regular step after the last, if the speech-band energy rises there too
+      // (a reduced final syllable still has its release and a breath of vowel; a stray click after the run does not)
+      const { E: Eb, te: tb } = frameEnergy(x, fs), floorB = quantile(Eb, 0.1);
+      const tailOK = t => { if (t - last < 0.75 * mg || t - last > 1.35 * mg) return false; let mx = -Infinity, mn = Infinity; for (let i = 0; i < tb.length; i++) { if (tb[i] >= t && tb[i] <= t + 0.06) mx = Math.max(mx, Eb[i]); if (tb[i] >= t - 0.05 && tb[i] < t) mn = Math.min(mn, Eb[i]); }
+        return mx >= floorB + 12 && mx >= mn + 8; }; // a real closure dip before it, then a rise: not the fading tail of the last vowel
+      const hi = last;
+      for (const b of B) { if (b.t < lo || (b.t > hi && !tailOK(b.t + off))) continue; if (pk.some(q => q.onset - b.t >= -0.04 && q.onset - b.t <= 0.06)) continue;
         if (add.some(a => Math.abs(a.onset - (b.t + off)) < 0.05)) continue;
         add.push({ t: b.t + off, onset: b.t + off, level: NaN, prom: NaN, voiced: NaN, reduced: true }); }
       if (add.length) { pk = pk.concat(add).sort((a, b) => a.onset - b.onset); out.added = add.length; }

@@ -89,8 +89,12 @@ round 4 the app counts a syllable from its consonant burst alone when the vowel 
 in quiet audio at the two slower speeds), but once noise fills the pauses it still finds only 13–14 of 21.
 
 `node validation/round4.js`: with every third syllable reduced to a burst and a faint 30 ms vowel, the
-syllables found rise from 144/216 to 208/216 (rate error 32% → 0.2%) in quiet, fan and talker noise, with
+syllables found rise from 144/216 to 208–212/216 (rate error 32% → 0.1–0.2%) in quiet, fan and talker noise, with
 no wrong additions in 144 ordinary recordings; in a noisy echoey room 173/216.
+
+`node validation/round7.js`: 50 Hz mains hum (from fans, tube lights and chargers), even as loud as the
+speech, leaves syllable F1 at 1.000 and the decrement within 0.2 dB, and hum without speech never passed as a
+valid recording (0 of 48).
 
 `node validation/compare.js`: comparing two saved recordings (e.g. two days) gives the change in rate and
 rhythm with 95% intervals; with no real change it flags one 4–7% of the time, and it found a 0.5/s slowdown in
@@ -129,6 +133,7 @@ Tests: `npm test` (unit tests) and `npm run validate` (the 288-recording check, 
 
 - **Validated only on synthetic speech** (our synthesiser and eSpeak). Real recordings with
   hand-annotated syllable times are the necessary next step.
+- **Mains hum is handled** (round 7), but other steady tonal noise above 300 Hz, such as a whining motor, is untested.
 - **Reduced syllables can merge.** Fluent or slurred speech, where a syllable loses its energy dip,
   is undercounted unless its consonant burst is clear; in noise eSpeak "pataka" still gives 13–14 of 21. This matters because slurring is part of what DDK
   assesses. Asking speakers to articulate each syllable helps; a detector trained on annotated

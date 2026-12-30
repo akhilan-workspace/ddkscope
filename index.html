@@ -126,6 +126,7 @@
           <label class="optc"><input type="checkbox" id="simRev"> echoey room</label>
           <label class="optc"><input type="checkbox" id="simCough"> cough after</label>
           <label class="optc"><input type="checkbox" id="simAgc"> phone auto-gain</label>
+          <label class="optc"><input type="checkbox" id="simHum"> 50 Hz mains hum</label>
           <label class="optc"><input type="checkbox" id="simClip"> clipped (too loud)</label>
           <label class="optc"><input type="checkbox" id="demoSeed" checked> seeded</label>
         </div>
@@ -252,7 +253,7 @@ $('prom').onchange=()=>{ if(State.audio) analyzeNow(); };
 document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>simulate(b.dataset.demo));
 function simulate(key){ const sc=C.SCENARIOS[key];
   const seed=$('demoSeed').checked?(0x71+key.length*9+Math.round(sc.rate*100)):(Math.random()*1e9)|0;
-  const s=C.synthesize(Object.assign({},sc,{noise:$('simNoise').value,snrDb:+$('simSnr').value,t60:$('simRev').checked?0.5:0,transient:$('simCough').checked?'cough':'none',agc:$('simAgc').checked?1:0,clipDb:$('simClip').checked?8:0,seed}));
+  const s=C.synthesize(Object.assign({},sc,{noise:$('simNoise').value,snrDb:+$('simSnr').value,t60:$('simRev').checked?0.5:0,transient:$('simCough').checked?'cough':'none',agc:$('simAgc').checked?1:0,clipDb:$('simClip').checked?8:0,humDb:$('simHum').checked?-6:null,seed}));
   $('taskMode').value=sc.task; setAudio(s.x,s.fs,'sim:'+sc.label,s.truth); analyzeNow(); }
 
 /* ---------- analysis + render ---------- */

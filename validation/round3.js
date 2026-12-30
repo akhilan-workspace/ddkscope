@@ -32,7 +32,7 @@ for (const fsr of [8000, 16000, 44100]) { const a = run('normal', { fs: fsr }), 
   md += `| ${fsr / 1000} kHz | ${f(SR[fsr].f1, 3)} | ${f(SR[fsr].rate, 2)}% | ${f(SR[fsr].tri, 2)} |\n`; }
 md += `\nAuto-gain shrinks a real 8 dB decrement to about 6 dB and invents a 4–5 dB "decrement" in steady speech. The app flags it in 90–100% of recordings with steady background noise and about half with talkers nearby (their babble wanders on its own); the background-referenced value then recovers the truth to within 1 dB, but only when the gaps between syllables hold noise rather than echo (it is left blank in echoey rooms). One of ${fa.n} ordinary recordings was flagged by mistake. Clipping is always flagged; 12 dB of overdrive cuts an 8 dB decrement to about 5 dB. 8 kHz phone audio loses nothing measurable.\n`;
 console.log(md);
-if (process.argv.includes('--write')) fs.appendFileSync(path.join(__dirname, 'RESULTS.md'), md);
+if (process.argv.includes('--write')) require('./_results.js')(md);
 if (process.argv.includes('--check')) { const ok = S['Decrementing, phone auto-gain'].agc >= 0.8 && S['Steady loudness, phone auto-gain'].agc >= 0.8 && fa.agc <= 3 && fa.clip === 0 &&
     S['Decrementing, clipped 6 dB'].clip === 1 && SR[8000].f1 > 0.98 && SR[8000].tri > 0.5 && Math.abs(S['Decrementing, phone auto-gain'].ref - 8) < 1.5;
   console.log(ok ? 'ROUND 3 CHECK PASSED' : 'ROUND 3 CHECK FAILED'); process.exit(ok ? 0 : 1); }
